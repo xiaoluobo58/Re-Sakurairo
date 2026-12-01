@@ -3,9 +3,8 @@
  * Module: 说说（Shuoshuo）
  *
  * 范围（前端展示 + 后台编辑放在同一模块）：
- * - CPT 参数定制（隐藏默认菜单、精简 supports）
  * - 前台查询（归档不混说说；说说归档分页）
- * - 后台：快速发送 / 管理列表 / 行内保存
+ * - 后台：原生说说菜单下的快速发送和行内编辑
  * - 前台归档 AJAX 加载更多
  *
  * 前端时间轴模板：主题根目录 archive-shuoshuo.php（WordPress 模板层级要求放在根目录）
@@ -14,17 +13,6 @@
 if (!defined('ABSPATH')) {
     exit;
 }
-
-/** CPT：隐藏默认菜单，保留说说页面所需的原生评论支持。 */
-add_filter('register_post_type_args', function ($args, $post_type) {
-    if ($post_type !== 'shuoshuo') {
-        return $args;
-    }
-    $args['show_in_menu'] = false;
-    $args['supports'] = array('editor', 'author', 'thumbnail', 'custom-fields', 'comments');
-    $args['taxonomies'] = array();
-    return $args;
-}, 10, 2);
 
 /**
  * 前台查询：
@@ -70,17 +58,9 @@ add_action('pre_get_posts', function ($query) {
 // ========== 后台：说说管理 ==========
 
 add_action('admin_menu', function () {
-    add_menu_page(
-        '说说',
-        '说说',
-        'publish_posts',
-        'shuoshuo-quick',
-        'shuoshuo_quick_post_page',
-        'dashicons-format-status',
-        6
-    );
-    add_submenu_page('shuoshuo-quick', '快速发送说说', '快速发送说说', 'publish_posts', 'shuoshuo-quick');
-    add_submenu_page('shuoshuo-quick', '管理说说', '管理说说', 'publish_posts', 'shuoshuo-manage', 'shuoshuo_manage_page');
+    $parent = 'edit.php?post_type=shuoshuo';
+    add_submenu_page($parent, '快速发送说说', '快速发送说说', 'publish_posts', 'shuoshuo-quick', 'shuoshuo_quick_post_page');
+    add_submenu_page($parent, '行内编辑说说', '行内编辑说说', 'publish_posts', 'shuoshuo-manage', 'shuoshuo_manage_page');
 });
 
 /**
@@ -135,8 +115,12 @@ function shuoshuo_quick_post_page() {
 
     $message = '';
     $error = '';
+    $title = '';
 
     if (isset($_POST['shuoshuo_submit']) && check_admin_referer('shuoshuo_quick_post')) {
+        if (isset($_POST['shuoshuo_title']) && is_string($_POST['shuoshuo_title'])) {
+            $title = sanitize_text_field(wp_unslash($_POST['shuoshuo_title']));
+        }
         $text = isset($_POST['shuoshuo_content']) ? wp_kses_post(wp_unslash($_POST['shuoshuo_content'])) : '';
         $images = isset($_POST['shuoshuo_images']) ? array_map('esc_url_raw', array_filter((array) wp_unslash($_POST['shuoshuo_images']))) : array();
         $images = array_slice($images, 0, 9);
@@ -148,10 +132,11 @@ function shuoshuo_quick_post_page() {
                 'post_type'    => 'shuoshuo',
                 'post_content' => personal_shuoshuo_build_content($text, $images),
                 'post_status'  => 'publish',
-                'post_title'   => '',
+                'post_title'   => wp_slash($title),
             ));
             if ($post_id) {
                 $message = '发布成功！';
+                $title = '';
             } else {
                 $error = '发布失败，请重试。';
             }
@@ -168,6 +153,10 @@ function shuoshuo_quick_post_page() {
         <?php endif; ?>
         <form method="post" style="max-width: 700px; margin-top: 20px;">
             <?php wp_nonce_field('shuoshuo_quick_post'); ?>
+            <p>
+                <label for="shuoshuo-title">标题（选填）</label><br>
+                <input type="text" id="shuoshuo-title" name="shuoshuo_title" class="large-text" value="<?php echo esc_attr($title); ?>">
+            </p>
             <label style="font-weight:600;display:block;margin-bottom:6px;">文字内容</label>
             <textarea name="shuoshuo_content" rows="5" style="width:100%;font-size:15px;padding:10px;border:1px solid #ddd;border-radius:4px;" placeholder="写点什么..."></textarea>
 
@@ -252,9 +241,10 @@ function shuoshuo_manage_page() {
     ));
     $total = $query->found_posts;
     $total_pages = $query->max_num_pages;
+    $quick_post_url = admin_url('edit.php?post_type=shuoshuo&page=shuoshuo-quick');
     ?>
     <div class="wrap">
-        <h1>管理说说 <a href="?page=shuoshuo-quick" class="page-title-action">发布新说说</a></h1>
+        <h1>行内编辑说说 <a href="<?php echo esc_url($quick_post_url); ?>" class="page-title-action">发布新说说</a></h1>
         <p style="color:#666;">共 <?php echo esc_html($total); ?> 条说说</p>
         <form method="post" id="shuoshuo-manage-form">
             <?php wp_nonce_field('shuoshuo_manage'); ?>
@@ -320,7 +310,7 @@ function shuoshuo_manage_page() {
                         </td>
                     </tr>
                 <?php endwhile; else: ?>
-                    <tr><td colspan="4" style="text-align:center;padding:30px;">还没有说说，去<a href="?page=shuoshuo-quick">发布</a>一条吧~</td></tr>
+                    <tr><td colspan="4" style="text-align:center;padding:30px;">还没有说说，去<a href="<?php echo esc_url($quick_post_url); ?>">发布</a>一条吧~</td></tr>
                 <?php endif; wp_reset_postdata(); ?>
                 </tbody>
             </table>
