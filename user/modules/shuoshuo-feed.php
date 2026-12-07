@@ -216,7 +216,7 @@ function iro_shuoshuo_comment_ajax() {
     $_POST['comment_parent'] = $parent_id;
     $comment = wp_handle_comment_submission(wp_unslash($_POST));
     if (is_wp_error($comment)) {
-        wp_send_json_error(array('message' => $comment->get_error_message()), 400);
+        wp_send_json_error(array('message' => __('Comment submission failed. Please try again.', 'sakurairo')), 400);
     }
     $consent = isset($_POST['wp-comment-cookies-consent']);
     do_action('set_comment_cookies', $comment, wp_get_current_user(), $consent);

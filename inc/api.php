@@ -27,6 +27,8 @@ use Sakura\API\Cache;
 use Sakura\API\Captcha;
 use Sakura\API\BilibiliFavListCron;
 
+add_action('wp_scheduled_delete', [Captcha::class, 'clear_expired_mint_counts']);
+
 /**
  * Router
  */
@@ -183,6 +185,15 @@ function sakura_image_upload_permission_check(WP_REST_Request $request)
             'rest_forbidden',
             __('Unauthorized client.', 'sakurairo'),
             array('status' => 403)
+        );
+    }
+
+    // 上传接口只应对具备 upload_files 能力的账户开放；订阅者等低权限账户即使能登录并取得 nonce，也不应能调用图床。
+    if (!current_user_can('upload_files')) {
+        return new WP_Error(
+            'rest_forbidden',
+            __('You are not allowed to upload files.', 'sakurairo'),
+            array('status' => rest_authorization_required_code())
         );
     }
 
@@ -615,8 +626,17 @@ function meting_aplayer(WP_REST_Request $request)
 function create_CAPTCHA()
 {
     $CAPTCHA = new Captcha();
-    $response = new WP_REST_Response($CAPTCHA->create_captcha_img());
-    $response->set_status(200);
-    $response->set_headers(array('Content-Type' => 'application/json'));
+    $result = $CAPTCHA->create_captcha_img();
+    $status = match ($result['code']) {
+        0 => 200,
+        Captcha::MINT_THROTTLED => 429,
+        default => 503,
+    };
+    $response = new WP_REST_Response($result, $status);
+    $response->set_headers(array(
+        'Content-Type'  => 'application/json',
+        'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+        'Pragma'        => 'no-cache',
+    ));
     return $response;
 }

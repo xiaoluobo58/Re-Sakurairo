@@ -158,37 +158,22 @@ function comment_captcha(){
   if (empty($_POST)) {
     return siren_ajax_comment_err(__('You may post nothing','sakurairo'));
   }
-  if (iro_opt('comment_captcha_select') == "off") {
+  $captcha_mode = iro_opt('comment_captcha_select', 'off');
+  if ($captcha_mode === 'off') {
     return true;
   }
   if (is_user_logged_in()) { //登录后不需要验证
     return true;
   }
-  if (iro_opt('comment_captcha_select') == "iro_captcha") {
-      $captcha = isset($_POST['captcha']) ? sanitize_text_field(wp_unslash($_POST['captcha'])) : '';
-      $timestamp = isset($_POST['timestamp']) ? sanitize_text_field(wp_unslash($_POST['timestamp'])) : '';
-      $captcha_id = isset($_POST['id']) ? sanitize_text_field(wp_unslash($_POST['id'])) : '';
-      if (empty(trim($captcha))) {
-          return siren_ajax_comment_err(__('Please fill in the captcha answer','sakurairo'));
-      }
-      if (empty($timestamp) || empty($captcha_id) || !preg_match('/^[\w$.\/]+$/', $captcha_id) || !ctype_digit($timestamp)) {
-          return siren_ajax_comment_err(__('Have you modified the captcha code data? Or refresh the captcha and try again?','sakurairo'));
-      }
-      // 验证码一次性使用，防止同一验证码被重复用于多条评论
-      $used_key = 'sakurairo_comment_captcha_used_' . md5(wp_unslash($_POST['id']));
-      if (get_transient($used_key)) {
-          return siren_ajax_comment_err(__('This captcha has already been used. Please refresh the captcha and try again.', 'sakurairo'));
-      }
-      include_once( get_template_directory() . '/inc/classes/Captcha.php');
+  if ($captcha_mode === 'iro_captcha') {
       $img = new Sakura\API\Captcha;
-      $check = $img->check_captcha($captcha, $timestamp, $captcha_id);
-      if ($check['code'] == 5) {
-          set_transient($used_key, 1, 120);
+      $check = $img->check_captcha_post($_POST, 'captcha');
+      if ($check['code'] === 5) {
           return true;
       }
-      return siren_ajax_comment_err(__('Please fill in the correct captcha answer','sakurairo'));
-  } else if (iro_opt('comment_captcha_select') == "turnstile") {
-      if (!(isset($_POST['cf-turnstile-response']) && !empty(trim($_POST['cf-turnstile-response'])))) {
+      return siren_ajax_comment_err($check['msg']);
+  } else if ($captcha_mode === 'turnstile') {
+      if (!is_string($_POST['cf-turnstile-response'] ?? null) || trim($_POST['cf-turnstile-response']) === '') {
           return siren_ajax_comment_err(__('Please wait for cloudflare turnstile checking...','sakurairo'));
       }
 
@@ -220,16 +205,7 @@ if(!function_exists('siren_ajax_comment_callback')) {
       check_ajax_referer('sakurairo_ajax_comment', 'sakurairo_comment_nonce');
       $comment = wp_handle_comment_submission( wp_unslash( $_POST ) );
       if( is_wp_error( $comment ) ) {
-        $data = $comment->get_error_data();
-        if ( !empty( $data ) ) {
-          siren_ajax_comment_err($comment->get_error_message());
-        } else {
-          if(count($_POST)<=1){
-                  siren_ajax_comment_err("你好像提交了一个空表单。");
-          }else{
-            siren_ajax_comment_err(join(',',array_keys($comment->errors)));
-                 }
-        }
+        siren_ajax_comment_err(__('Comment submission failed. Please try again.', 'sakurairo'));
       }
       $user = wp_get_current_user();
       do_action('set_comment_cookies', $comment, $user);

@@ -71,7 +71,9 @@ if (iro_opt('php_notice_filter') != 'inner') {
 
     if (iro_opt('php_notice_filter','normal') == 'normal') { //仅显示严重错误
         error_reporting(E_ALL & ~E_DEPRECATED);
-        ini_set('display_errors', '1');
+        if (!WP_DEBUG || (defined('WP_DEBUG_DISPLAY') && !WP_DEBUG_DISPLAY)) {
+            ini_set('display_errors', '0');
+        }
     }
     if (iro_opt('php_notice_filter') == 'all') { //屏蔽大部分错误
         error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
@@ -567,7 +569,11 @@ function sakura_scripts()
         wp_enqueue_script('app', $core_lib_basepath . '/js/app.js', array('polyfills'), IRO_VERSION, true);
         if (!is_home()) {
             //非主页的资源
-            wp_enqueue_script('app-page', $core_lib_basepath . '/js/page.js', array('app', 'polyfills'), IRO_VERSION, true);
+            $page_script = '/js/page.js';
+            $page_version = $core_lib_basepath === get_template_directory_uri()
+                ? filemtime(get_template_directory() . $page_script)
+                : IRO_VERSION;
+            wp_enqueue_script('app-page', $core_lib_basepath . $page_script, array('app', 'polyfills'), $page_version, true);
         }
     }
     wp_enqueue_script('polyfills', $core_lib_basepath . '/js/polyfill.js', array(), IRO_VERSION, true);
@@ -3717,7 +3723,11 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
         include_once('inc/classes/Captcha.php');
         $img = new Sakura\API\Captcha;
         $test = $img->create_captcha_img();
-        echo '<p><label for="captcha" class="captcha"><img id="captchaimg" width="120" height="40" style="border-radius: 8px;" src="', $test['data'], '"><input type="text" name="yzm" id="yzm" class="input" value="" size="20" tabindex="4" placeholder="请输入验证码"><input type="hidden" name="timestamp" value="', $test['time'], '"><input type="hidden" name="id" value="', $test['id'], '">'
+        if ($test['code'] !== 0) {
+            echo '<p class="captcha-error"><strong>' . esc_html($test['msg']) . '</strong></p>';
+            return;
+        }
+        echo '<p><label for="yzm" class="captcha"><img id="captchaimg" width="120" height="40" style="border-radius: 8px;" alt="', esc_attr__('Captcha', 'sakurairo'), '" src="', esc_attr($test['data']), '"><input type="text" name="yzm" id="yzm" class="input" inputmode="numeric" autocomplete="off" value="" size="20" tabindex="4" placeholder="请输入验证码"><input type="hidden" name="timestamp" value="', esc_attr($test['time']), '"><input type="hidden" name="id" value="', esc_attr($test['id']), '">'
             . "</label></p>";
     }
     add_action('login_form', 'login_CAPTCHA');
@@ -3729,129 +3739,38 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
      */
     function CAPTCHA_CHECK($user, $username, $password)
     {
-        // Skip captcha check if it's a passwordless login
-        if (isset($_POST['skip_captcha_check']) && $_POST['skip_captcha_check'] == '1') {
+        /**
+         * Filters whether the login captcha may be skipped.
+         *
+         * Passwordless integrations that use authenticate may return true
+         * after verifying the user's credentials on the server.
+         *
+         * @param bool                  $skip     Whether to skip the captcha. Default false.
+         * @param WP_User|WP_Error|null $user     The current authentication result.
+         * @param string                $username Submitted username.
+         * @param string                $password Submitted password.
+         */
+        if (true === apply_filters('sakurairo_skip_login_captcha', false, $user, $username, $password)) {
             return $user;
         }
-        
-        if (empty($_POST)) {
-            return new WP_Error();
-        }
-        if (!(isset($_POST['yzm']) && !empty(trim($_POST['yzm'])))) {
-            return new WP_Error('prooffail', '<strong>错误</strong>：验证码为空！');
-        }
-        if (!isset($_POST['timestamp']) || !isset($_POST['id']) || !preg_match('/^[\w$.\/]+$/', $_POST['id']) || !ctype_digit($_POST['timestamp'])) {
-            return new WP_Error('prooffail', '<strong>错误</strong>：非法数据');
-        }
-        include_once('inc/classes/Captcha.php');
         $img = new Sakura\API\Captcha;
-        $check = $img->check_captcha($_POST['yzm'], $_POST['timestamp'], $_POST['id']);
-        if ($check['code'] == 5) {
+        $check = $img->check_captcha_post($_POST, 'yzm');
+        if ($check['code'] === 5) {
             return $user;
         }
-        return new WP_Error('prooffail', '<strong>错误</strong>：' . $check['msg']);
+        return new WP_Error('prooffail', $check['msg']);
     }
     add_filter('authenticate', 'CAPTCHA_CHECK', 20, 3);
     
-    // Add JavaScript to check for password field and toggle captcha visibility
-    function add_captcha_check_script() {
-        ?>
-        <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            var loginForm = document.getElementById('loginform');
-            if (!loginForm) return;
-            
-            // Add hidden field for skipping captcha check
-            var hiddenField = document.createElement('input');
-            hiddenField.type = 'hidden';
-            hiddenField.name = 'skip_captcha_check';
-            hiddenField.id = 'skip_captcha_check';
-            hiddenField.value = '0';
-            loginForm.appendChild(hiddenField);
-            
-            // Get elements once at initialization
-            var passwordField = document.getElementById('user_pass');
-            var captchaImg = document.getElementById('captchaimg');
-            var yzmField = document.getElementById('yzm');
-            
-            // Find the captcha container (the parent element that contains the captcha)
-            var captchaContainer = null;
-            if (yzmField) {
-                // Try to find the parent paragraph or label
-                captchaContainer = yzmField.closest('p') || yzmField.closest('label');
-                if (!captchaContainer && yzmField.parentNode) {
-                    captchaContainer = yzmField.parentNode;
-                }
-            }
-            
-            function checkPasswordField() {
-                // Check if password field is hidden or not present
-                var isPasswordVisible = passwordField && 
-                                        passwordField.style.display !== 'none' && 
-                                        passwordField.offsetParent !== null;
-                
-                if (!isPasswordVisible) {
-                    // Hide captcha elements
-                    if (captchaContainer) {
-                        captchaContainer.style.display = 'none';
-                    }
-                    
-                    hiddenField.value = '1';
-                } else {
-                    // Show captcha elements
-                    if (captchaContainer) {
-                        captchaContainer.style.display = '';
-                    }
-                    
-                    hiddenField.value = '0';
-                }
-            }
-            
-            // Initial check
-            checkPasswordField();
-            
-            // Set up a less frequent interval to reduce performance impact
-            var checkInterval = setInterval(checkPasswordField, 500);
-            
-            // Use MutationObserver for efficiency
-            if (typeof MutationObserver !== 'undefined') {
-                var observer = new MutationObserver(checkPasswordField);
-                
-                observer.observe(loginForm, {
-                    childList: true,
-                    subtree: true,
-                    attributes: true,
-                    attributeFilter: ['style', 'class', 'display']
-                });
-            }
-            
-            // Add event listener for form submission
-            loginForm.addEventListener('submit', checkPasswordField);
-        });
-        </script>
-        <?php
-    }
-    add_action('login_footer', 'add_captcha_check_script');
     /**
      * 忘记密码界面验证码验证
      */
     function lostpassword_CHECK($errors)
     {
-        if (empty($_POST)) {
-            return false;
-        }
-        if (isset($_POST['yzm']) && !empty(trim($_POST['yzm']))) {
-            if (!isset($_POST['timestamp']) || !isset($_POST['id']) || !preg_match('/^[\w$.\/]+$/', $_POST['id']) || !ctype_digit($_POST['timestamp'])) {
-                return new WP_Error('prooffail', '<strong>错误</strong>：非法数据');
-            }
-            include_once('inc/classes/Captcha.php');
-            $img = new Sakura\API\Captcha;
-            $check = $img->check_captcha($_POST['yzm'], $_POST['timestamp'], $_POST['id']);
-            if ($check['code'] != 5) {
-                return $errors->add('invalid_department ', '<strong>错误</strong>：' . $check['msg']);
-            }
-        } else {
-            return $errors->add('invalid_department', '<strong>错误</strong>：验证码为空！');
+        $img = new Sakura\API\Captcha;
+        $check = $img->check_captcha_post($_POST, 'yzm');
+        if ($check['code'] !== 5) {
+            $errors->add('prooffail', $check['msg']);
         }
     }
 
@@ -3859,27 +3778,12 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
     /** 
      *   注册界面验证码验证
      */
-    function registration_CAPTCHA_CHECK($errors, $sanitized_user_login, $user_email)
+    function registration_CAPTCHA_CHECK($errors)
     {
-        if (empty($_POST)) {
-            return new WP_Error();
-        }
-        if (!(isset($_POST['yzm']) && !empty(trim($_POST['yzm'])))) {
-            return new WP_Error('prooffail', '<strong>错误</strong>：验证码为空！');
-        }
-        if (!isset($_POST['timestamp']) || !isset($_POST['id']) || !preg_match('/^[\w$.\/]+$/', $_POST['id']) || !ctype_digit($_POST['timestamp'])) {
-            return new WP_Error('prooffail', '<strong>错误</strong>：非法数据');
-        }
-        include_once('inc/classes/Captcha.php');
-        $img = new Sakura\API\Captcha;
-        $check = $img->check_captcha($_POST['yzm'], $_POST['timestamp'], $_POST['id']);
-        if ($check['code'] == 5)
-            return $errors;
-
-        return new WP_Error('prooffail', '<strong>错误</strong>：' . $check['msg']);
-
+        lostpassword_CHECK($errors);
+        return $errors;
     }
-    add_filter('registration_errors', 'registration_CAPTCHA_CHECK', 2, 3);
+    add_filter('registration_errors', 'registration_CAPTCHA_CHECK', 2);
 } elseif ((iro_opt('captcha_select') === 'vaptcha') && (!empty(iro_opt("vaptcha_vid")) && !empty(iro_opt("vaptcha_key")))) {
     function vaptchaInit()
     {
@@ -3942,15 +3846,16 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
     add_action('lostpassword_form', 'turnstile_init');
 
     function verify_turnstile($user, $username = '', $password = '') {
-        // Skip captcha check if it's a passwordless login
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             return $user;
         }
-        if (isset($_POST['skip_captcha_check']) && $_POST['skip_captcha_check'] == '1') {
+
+        /** This filter is documented above in CAPTCHA_CHECK(). */
+        if (true === apply_filters('sakurairo_skip_login_captcha', false, $user, $username, $password)) {
             return $user;
         }
-        
-        if (empty($_POST['cf-turnstile-response'])) {
+
+        if (!is_string($_POST['cf-turnstile-response'] ?? null) || trim($_POST['cf-turnstile-response']) === '') {
             return new WP_Error('invalid_turnstile', '<strong>错误</strong>: 请完成人机验证', 'sakurairo');
         }
 
@@ -3974,10 +3879,10 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
     add_filter('authenticate', 'verify_turnstile', 20, 3);
 
     function turnstile_lostpassword_check($errors) {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             return $errors;
         }
-        if (empty($_POST['cf-turnstile-response'])) {
+        if (!is_string($_POST['cf-turnstile-response'] ?? null) || trim($_POST['cf-turnstile-response']) === '') {
             $errors->add('invalid_turnstile', '<strong>错误</strong>: 请完成人机验证', 'sakurairo');
             return $errors;
         }
@@ -4004,10 +3909,10 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
     add_action('lostpassword_post', 'turnstile_lostpassword_check');
 
     function turnstile_registration_check($errors, $sanitized_user_login, $user_email) {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             return $errors;
         }
-        if (empty($_POST['cf-turnstile-response'])) {
+        if (!is_string($_POST['cf-turnstile-response'] ?? null) || trim($_POST['cf-turnstile-response']) === '') {
             $errors->add('invalid_turnstile', '<strong>错误</strong>: 请完成人机验证', 'sakurairo');
             return $errors;
         }
@@ -4033,86 +3938,6 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
     }
     add_filter('registration_errors', 'turnstile_registration_check', 10, 3);
 
-    function add_captcha_check_script() {
-    ?>
-    <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        var loginForm = document.getElementById('loginform');
-        if (!loginForm) return;
-        
-        // Add hidden field for skipping captcha check
-        var hiddenField = document.createElement('input');
-        hiddenField.type = 'hidden';
-        hiddenField.name = 'skip_captcha_check';
-        hiddenField.id = 'skip_captcha_check';
-        hiddenField.value = '0';
-        loginForm.appendChild(hiddenField);
-        
-        // Get elements once at initialization
-        var passwordField = document.getElementById('user_pass');
-        var captchaImg = document.getElementById('captchaimg');
-        var yzmField = document.getElementById('yzm');
-        var turnstileWidget = document.querySelector('.cf-turnstile');
-        
-        // Find the captcha container (the parent element that contains the captcha)
-        var captchaContainer = null;
-        if (yzmField) {
-            // Try to find the parent paragraph or label
-            captchaContainer = yzmField.closest('p') || yzmField.closest('label');
-            if (!captchaContainer && yzmField.parentNode) {
-                captchaContainer = yzmField.parentNode;
-            }
-        } else if (turnstileWidget) {
-            captchaContainer = turnstileWidget.parentNode;
-        }
-        
-        function checkPasswordField() {
-            // Check if password field is hidden or not present
-            var isPasswordVisible = passwordField && 
-                                    passwordField.style.display !== 'none' && 
-                                    passwordField.offsetParent !== null;
-            
-            if (!isPasswordVisible) {
-                // Hide captcha elements
-                if (captchaContainer) {
-                    captchaContainer.style.display = 'none';
-                }
-                
-                hiddenField.value = '1';
-            } else {
-                // Show captcha elements
-                if (captchaContainer) {
-                    captchaContainer.style.display = '';
-                }
-                
-                hiddenField.value = '0';
-            }
-        }
-        
-        // Initial check
-        checkPasswordField();
-        
-        // Set up a less frequent interval to reduce performance impact
-        var checkInterval = setInterval(checkPasswordField, 500);
-        
-        // Use MutationObserver for efficiency
-        if (typeof MutationObserver !== 'undefined') {
-            var observer = new MutationObserver(checkPasswordField);
-            
-            observer.observe(loginForm, {
-                childList: true,
-                subtree: true,
-                attributes: true,
-                attributeFilter: ['style', 'class', 'display']
-            });
-        }
-        
-        // Add event listener for form submission
-        loginForm.addEventListener('submit', checkPasswordField);
-    });
-    </script>
-    <?php
-}
 }
 
 // 获取访客 IP
@@ -4272,22 +4097,17 @@ function sakurairo_link_submission_handler() {
         }
 
         // 验证必填字段
-        $required_fields = array('siteName', 'siteUrl', 'siteDescription', 'siteImage', 'contactEmail', 'yzm', 'timestamp', 'id');
+        $required_fields = array('siteName', 'siteUrl', 'siteDescription', 'siteImage', 'contactEmail');
         foreach ($required_fields as $field) {
-            if (!isset($_POST[$field]) || empty(trim($_POST[$field]))) {
+            if (!is_string($_POST[$field] ?? null) || empty(trim($_POST[$field]))) {
                 wp_send_json_error(array('message' => __('Please fill in all required fields.', 'sakurairo')));
                 return;
             }
         }
 
         // 验证验证码
-        include_once('inc/classes/Captcha.php');
         $img = new Sakura\API\Captcha;
-        $captcha_check = $img->check_captcha(
-            sanitize_text_field($_POST['yzm']), 
-            sanitize_text_field($_POST['timestamp']), 
-            sanitize_text_field($_POST['id'])
-        );
+        $captcha_check = $img->check_captcha_post($_POST, 'yzm');
         
         if ($captcha_check['code'] != 5) {
             wp_send_json_error(array('message' => $captcha_check['msg']));

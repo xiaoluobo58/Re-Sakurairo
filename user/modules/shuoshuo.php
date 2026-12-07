@@ -41,6 +41,10 @@ add_action('pre_get_posts', function ($query) {
     if ($query->get('personal_is_shuoshuo_archive')) {
         $query->set('post_type', array('shuoshuo'));
         $query->set('posts_per_page', 10);
+        if ($query->is_post_type_archive('shuoshuo')) {
+            $query->set('post_status', 'publish');
+            $query->set('orderby', array('date' => 'DESC', 'ID' => 'DESC'));
+        }
         return;
     }
 
@@ -422,10 +426,10 @@ function shuoshuo_load_more() {
 
     $query = new WP_Query(array(
         'post_type'      => 'shuoshuo',
-        'posts_per_page' => 20,
+        'post_status'    => 'publish',
+        'posts_per_page' => 10,
         'paged'          => $paged,
-        'orderby'        => 'date',
-        'order'          => 'DESC',
+        'orderby'        => array('date' => 'DESC', 'ID' => 'DESC'),
     ));
     $html = '';
     $last_month = $current_month;

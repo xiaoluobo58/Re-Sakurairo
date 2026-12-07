@@ -125,17 +125,16 @@ function get_smilies_panel() {
             $captcha_option = iro_opt('comment_captcha_select',"off");
 			if ($captcha_option == 'iro_captcha') {
 
-				$captcha_url = rest_url('sakura/v1/captcha/create');
-
-                $captcha_placeholder = __("Click here to show captcha", "sakurairo");
+                $captcha_placeholder = esc_attr__("Click here to show captcha", "sakurairo");
 			
 				$comment_captcha = '
 					<label for="captcha" class="comment-captcha">
 						<img id="captchaimg" alt="captcha" width="120" height="40" style="width: 0px;margin-right: 0px;" src="' . iro_opt('load_in_svg','') . '">
-						<input type="text" name="captcha" id="captcha" class="input" value="" size="20" tabindex="4" placeholder="' . $captcha_placeholder . '" data-placeholder="'.$captcha_placeholder.'">
-						<input type="hidden" name="timestamp" value=" ">
-						<input type="hidden" name="id" value=" ">
-					</label>';
+						<input type="text" name="captcha" id="captcha" class="input" value="" size="20" tabindex="4" inputmode="numeric" autocomplete="off" placeholder="' . $captcha_placeholder . '" data-placeholder="'.$captcha_placeholder.'">
+						<input type="hidden" name="timestamp" value="">
+						<input type="hidden" name="id" value="">
+					</label>
+					<span data-comment-captcha-status role="status" data-fallback="' . esc_attr__('Captcha is unavailable. Please try again later.', 'sakurairo') . '"></span>';
 			} else if($captcha_option == "turnstile") {
                 include_once('inc/classes/Turnstile.php');
 				$comment_captcha = '<div id="cfturnstile" class="cfturnstile" data-key="'.iro_opt('turnstile_site_key','').'"></div>
@@ -158,7 +157,7 @@ function get_smilies_panel() {
                             </div>';
             }
             $img_upload = '';
-            if (is_user_logged_in() && iro_opt('img_upload_api', false) !== 'off') {
+            if (is_user_logged_in() && current_user_can('upload_files') && iro_opt('img_upload_api', false) !== 'off') {
                 $img_upload = '<label class="insert-image-tips popup">
                                     <i class="fa-regular fa-image"></i>
                                     <span class="insert-img-popuptext" id="uploadTipPopup">上传图片</span>
