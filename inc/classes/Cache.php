@@ -5,14 +5,43 @@ namespace Sakura\API;
 class Cache
 {
     public static function search_json() {
-        global $more;
         $vowels = array("[", "{", "]", "}", "<", ">", "\r\n", "\r", "\n", "-", "'", '"', '`', " ", ":", ";", '\\', "  ", "toc");
         $regex = <<<EOS
 /<\/?[a-zA-Z]+("[^"]*"|'[^']*'|[^'">])*>|begin[\S\s]*\/begin|hermit[\S\s]*\/hermit|img[\S\s]*\/img|{{.*?}}|:.*?:/m
 EOS;
+        $output = self::search_posts($vowels, $regex);
+
+        if (iro_opt('live_search_comment')) {
+            // Build comment results from current visibility, independent of the shared post cache.
+            $comments = get_comments(array('status' => 'approve', 'post_status' => 'publish'));
+            foreach ($comments as $comment) {
+                if (get_post_field('post_password', $comment->comment_post_ID, 'raw') !== '') {
+                    continue;
+                }
+                $output[] = array(
+                    "type" => "comment",
+                    "link" => get_comment_link($comment),
+                    "title" => get_the_title($comment->comment_post_ID),
+                    "comments" => "",
+                    "text" => \sakurairo_comment_is_private($comment)
+                        ? $comment->comment_author . ": " . __('The comment is private', 'sakurairo')
+                        : str_replace($vowels, ' ', preg_replace($regex, ' ', $comment->comment_author . "：" . $comment->comment_content))
+                );
+            }
+        }
+        return $output;
+    }
+
+    private static function search_posts(array $vowels, string $regex): array
+    {
+        $cached = get_transient('sakurairo_search_posts_v1');
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        global $more;
         $more = 1;
         $output = array();
-
         $publish = ['post', 'shuoshuo', 'page'];
         $posts = get_posts([
             'posts_per_page' => -1,
@@ -27,7 +56,9 @@ EOS;
                 "link" => get_permalink($post),
                 "title" => get_the_title($post),
                 "comments" => get_comments_number($post->ID),
-                "text" => ($post->post_type != "page") ? (str_replace($vowels," ",preg_replace($regex, ' ', apply_filters('the_content', get_the_content(null, false, $post))))) : "",
+                "text" => $post->post_type !== 'page' && $post->post_password === ''
+                    ? str_replace($vowels, ' ', preg_replace($regex, ' ', apply_filters('the_content', get_the_content(null, false, $post))))
+                    : '',
             );
         }
         wp_reset_postdata();
@@ -53,18 +84,9 @@ EOS;
         //         "text" => ""
         //     );
         // }
-        if (iro_opt('live_search_comment')) {
-            $comments = get_comments();
-            foreach ($comments as $comment) {
-                $is_private = get_comment_meta($comment->comment_ID, '_private', true);
-                $output[] = array(
-                    "type" => "comment",
-                    "link" => get_comment_link($comment),
-                    "title" => get_the_title($comment->comment_post_ID),
-                    "comments" => "",
-                    "text" => $is_private ? ($comment->comment_author . ": " . __('The comment is private', 'sakurairo')) : str_replace($vowels, ' ', preg_replace($regex, ' ', $comment->comment_author . "：" . $comment->comment_content))
-                );
-            }
+        // Blocks and shortcodes may render additional content for a logged-in viewer.
+        if (!is_user_logged_in()) {
+            set_transient('sakurairo_search_posts_v1', $output, HOUR_IN_SECONDS);
         }
         return $output;
     }

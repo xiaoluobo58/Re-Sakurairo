@@ -566,7 +566,11 @@ function sakura_scripts()
     }
 
     if(!is_404()){
-        wp_enqueue_script('app', $core_lib_basepath . '/js/app.js', array('polyfills'), IRO_VERSION, true);
+        $app_script = '/js/app.js';
+        $app_version = $core_lib_basepath === get_template_directory_uri()
+            ? filemtime(get_template_directory() . $app_script)
+            : IRO_VERSION;
+        wp_enqueue_script('app', $core_lib_basepath . $app_script, array('polyfills'), $app_version, true);
         if (!is_home()) {
             //非主页的资源
             $page_script = '/js/page.js';
@@ -1224,18 +1228,25 @@ add_filter('wp_new_user_notification_email', 'new_user_message_fix');
  */
 function comment_mail_notify($comment_id)
 {
-    $mail_user_name = iro_opt('mail_user_name') ? iro_opt('mail_user_name') : 'no-reply';
     $comment = get_comment($comment_id);
-    $parent_id = $comment->comment_parent ?: '';
+    $parent = $comment && $comment->comment_parent ? get_comment($comment->comment_parent) : null;
+    if (!$parent || (int) $parent->comment_post_ID !== (int) $comment->comment_post_ID) {
+        return;
+    }
+    $parent_id = $parent->comment_ID;
+    $mail_user_name = iro_opt('mail_user_name') ? iro_opt('mail_user_name') : 'no-reply';
     
     // 获取评论的审核状态，如果评论无需审核则直接发送
     $comment_approved = $comment->comment_approved;
     $mail_notify = iro_opt('mail_notify') ? get_comment_meta($parent_id, 'mail_notify', false) : false;
-    $admin_notify = iro_opt('admin_notify') ? '1' : ((isset(get_comment($parent_id)->comment_author_email) && get_comment($parent_id)->comment_author_email) != get_bloginfo('admin_email') ? '1' : '0');
+    $admin_notify = iro_opt('admin_notify') || $parent->comment_author_email !== get_bloginfo('admin_email');
     
-    if (($parent_id != '') &&($comment_approved === '1' || $comment_approved === 1) && ($admin_notify != '0') && (!$mail_notify)) {
+    if (($comment_approved === '1' || $comment_approved === 1) && $admin_notify && !$mail_notify) {
         $wp_email = $mail_user_name . '@' . preg_replace('#^www\.#', '', strtolower($_SERVER['SERVER_NAME']));
-        $to = trim(get_comment($parent_id)->comment_author_email);
+        $to = trim($parent->comment_author_email);
+        $private_notice = esc_html__('The comment is private', 'sakurairo');
+        $parent_text = sakurairo_comment_is_private($parent) ? $private_notice : trim($parent->comment_content);
+        $reply_text = sakurairo_comment_is_private($comment) ? $private_notice : trim($comment->comment_content);
         
         // 主题主色调
         $theme_color = iro_opt('theme_skin_matching') ?: '#FE9600';
@@ -1316,19 +1327,19 @@ function comment_mail_notify($comment_id)
                 
                 <!-- 内容区 -->
                 <div style="padding: 20px;">
-                    <p style="font-size: 16px; margin-top: 0;">' . $dear . ' <strong>' . trim(get_comment($parent_id)->comment_author) . '</strong>：</p>
+                    <p style="font-size: 16px; margin-top: 0;">' . $dear . ' <strong>' . trim($parent->comment_author) . '</strong>：</p>
                     <p style="font-size: 16px;">' . $new_reply . ' <a href="' . home_url() . '" style="color: ' . $theme_color . '; text-decoration: none; font-weight: bold;">' . get_option("blogname") . '</a> ' . $new_reply_2 . '</p>
                     
                     <!-- 您的评论 -->
                     <p style="font-size: 14px;">' . $your_comment . '<a href="' . get_permalink($comment->comment_post_ID) . '" style="color: ' . $theme_color . '; text-decoration: none; font-weight: bold;">' . get_the_title($comment->comment_post_ID) . '</a>' . $your_comment_2 . '</p>
                     <div style="margin: 15px 0; padding: 15px; background-color: #f9f9f9; border-left: 4px solid #ddd; border-radius: 4px;">
-                        <p style="margin: 0; font-size: 15px; color: #666;">' . trim(get_comment($parent_id)->comment_content) . '</p>
+                        <p style="margin: 0; font-size: 15px; color: #666;">' . $parent_text . '</p>
                     </div>
                     
                     <!-- 回复评论 -->
                     <p style="font-size: 14px;"><strong style="color: ' . $theme_color . ';">' . trim($comment->comment_author) . '</strong>' . $reply_to_you . '</p>
                     <div style="margin: 15px 0; padding: 15px; background-color: #f0f8ff; border-left: 4px solid ' . $theme_color . '; border-radius: 4px;">
-                        <p style="margin: 0; font-size: 15px;">' . trim($comment->comment_content) . '</p>
+                        <p style="margin: 0; font-size: 15px;">' . $reply_text . '</p>
                     </div>
                     
                     <!-- 查看回复按钮 -->

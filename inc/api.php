@@ -314,6 +314,7 @@ function upload_image(WP_REST_Request $request)
  */
 function cache_search_json(WP_REST_Request $request)
 {
+    $search_comments = (bool) iro_opt('live_search_comment');
     if (!sakura_verify_rest_request_nonce($request)) {
         $output = array(
             'status' => 403,
@@ -322,17 +323,12 @@ function cache_search_json(WP_REST_Request $request)
         );
         $result = new WP_REST_Response($output, 403);
     } else {
-        $output = get_transient('cache_search');
-        if (!$output) {
-            $output = Cache::search_json();
-            set_transient('cache_search', $output, 3600);
-        }
-        $result = new WP_REST_Response($output, 200);
+        $result = new WP_REST_Response(Cache::search_json(), 200);
     }
     $result->set_headers(
         array(
             'Content-Type' => 'application/json',
-            'Cache-Control' => 'max-age=3600', // json 缓存控制
+            'Cache-Control' => $search_comments || is_user_logged_in() ? 'no-store' : 'max-age=3600',
         )
     );
     return $result;

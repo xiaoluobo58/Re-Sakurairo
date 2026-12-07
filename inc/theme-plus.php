@@ -656,28 +656,121 @@ function siren_request( $query_vars ){
 
 /*
  * 私密评论
- * @bigfa
  */
-function siren_private_message_hook($comment_content , $comment){
-    $comment_ID = $comment->comment_ID;
-    $parent_ID = $comment->comment_parent;
-    $parent_email = get_comment_author_email($parent_ID);
-    $is_private = get_comment_meta($comment_ID,'_private',true);
-    $email = $comment->comment_author_email;
-    $current_commenter = wp_get_current_commenter();
-    if ( $is_private ) $comment_content = '#私密# ' . $comment_content;
-    if ( $current_commenter['comment_author_email'] == $email || $parent_email == $current_commenter['comment_author_email'] || current_user_can('delete_user') ) return $comment_content;
-    if ( $is_private ) return '<i class="fa-solid fa-lock"></i> '.__("The comment is private","sakurairo")/*该评论为私密评论*/;
-    return $comment_content;
+function sakurairo_comment_is_private(WP_Comment $comment): bool
+{
+    return str_starts_with($comment->comment_approved, 'iro_private_')
+        || (bool) get_comment_meta($comment->comment_ID, '_private', true);
 }
-add_filter('get_comment_text','siren_private_message_hook',10,2);
 
-function siren_mark_private_message($comment_id){
-    if ( isset($_POST['is-private']) ) {
-        update_comment_meta($comment_id,'_private','true');
+function sakurairo_can_view_private_comment(WP_Comment $comment): bool
+{
+    $user_id = get_current_user_id();
+    if (!$user_id) {
+        return false;
     }
+    if ($user_id === (int) $comment->user_id || current_user_can('edit_comment', $comment->comment_ID)) {
+        return true;
+    }
+
+    $parent = $comment->comment_parent ? get_comment($comment->comment_parent) : null;
+    return $parent && (int) $parent->comment_post_ID === (int) $comment->comment_post_ID
+        && $user_id === (int) $parent->user_id;
 }
-add_action('comment_post', 'siren_mark_private_message');
+
+function siren_private_message_hook($content, $comment)
+{
+    if (!$comment instanceof WP_Comment || !sakurairo_comment_is_private($comment)) {
+        return $content;
+    }
+    if (!is_feed() && sakurairo_can_view_private_comment($comment)) {
+        return '#私密# ' . $content;
+    }
+    return '<i class="fa-solid fa-lock"></i> ' . esc_html__('The comment is private', 'sakurairo');
+}
+add_filter('get_comment_text', 'siren_private_message_hook', 10, 2);
+
+add_filter('get_comment_excerpt', function ($excerpt, $comment_id, $comment) {
+    if (sakurairo_comment_is_private($comment) && (is_feed() || !sakurairo_can_view_private_comment($comment))) {
+        return __('The comment is private', 'sakurairo');
+    }
+    return $excerpt;
+}, 10, 3);
+
+add_filter('rest_prepare_comment', function ($response, $comment) {
+    if (!sakurairo_comment_is_private($comment) || sakurairo_can_view_private_comment($comment)) {
+        return $response;
+    }
+    $data = $response->get_data();
+    if (isset($data['content']['rendered'])) {
+        $data['content']['rendered'] = esc_html__('The comment is private', 'sakurairo');
+    }
+    unset($data['content']['raw']);
+    $response->set_data($data);
+    return $response;
+}, 10, 2);
+
+add_filter('rest_comment_query', function ($args) {
+    if (isset($args['search']) && $args['search'] !== '') {
+        $public_comments = array('key' => '_private', 'compare' => 'NOT EXISTS');
+        $args['meta_query'] = empty($args['meta_query'])
+            ? array($public_comments)
+            : array('relation' => 'AND', $args['meta_query'], $public_comments);
+    }
+    return $args;
+});
+
+add_filter('xmlrpc_prepare_comment', function ($data, $comment) {
+    if (sakurairo_comment_is_private($comment) && !sakurairo_can_view_private_comment($comment)) {
+        $data['content'] = __('The comment is private', 'sakurairo');
+        unset($data['author_email'], $data['author_ip']);
+    }
+    return $data;
+}, 10, 2);
+
+add_filter('preprocess_comment', function ($comment_data) {
+    if (isset($_POST['is-private'])) {
+        $comment_data['comment_meta']['_private'] = 'true';
+    }
+    return $comment_data;
+});
+
+// WordPress inserts the comment before writing its metadata. Keep the row out of
+// normal queries until the privacy marker is present, including if that write fails.
+add_filter('pre_comment_approved', function ($approved, $comment_data) {
+    if (!empty($comment_data['comment_meta']['_private']) && is_scalar($approved)
+        && in_array((string) $approved, array('0', '1', 'spam', 'trash'), true)) {
+        return 'iro_private_' . (string) $approved;
+    }
+    return $approved;
+}, PHP_INT_MAX, 2);
+
+add_action('wp_insert_comment', function ($comment_id, $comment) {
+    $prefix = 'iro_private_';
+    if (str_starts_with($comment->comment_approved, $prefix) && get_comment_meta($comment_id, '_private', true)) {
+        wp_update_comment(array(
+            'comment_ID' => $comment_id,
+            'comment_approved' => substr($comment->comment_approved, strlen($prefix)),
+        ));
+    }
+}, 1, 2);
+
+add_filter('comment_notification_text', function ($message, $comment_id) {
+    $comment = get_comment($comment_id);
+    if ($comment && sakurairo_comment_is_private($comment)) {
+        return __("The comment is private", 'sakurairo') . "\r\n\r\n" . get_comment_link($comment_id);
+    }
+    return $message;
+}, 10, 2);
+
+add_filter('comment_moderation_text', function ($message, $comment_id) {
+    $comment = get_comment($comment_id);
+    if ($comment && sakurairo_comment_is_private($comment)) {
+        return __("The comment is private", 'sakurairo') . "\r\n\r\n"
+            . admin_url('comment.php?action=editcomment&c=' . (int) $comment_id);
+    }
+    return $message;
+}, 10, 2);
 
 
 /*
