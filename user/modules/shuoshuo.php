@@ -455,7 +455,7 @@ function shuoshuo_load_more() {
                 <div class="timeline-content">
                     <div class="timeline-meta">
                         <div class="timeline-avatar">
-                            <img src="<?php echo esc_url(get_avatar_profile_url(get_the_author_meta('ID'))); ?>" alt="" width="36" height="36">
+                            <img src="<?php echo esc_url(get_avatar_url(get_the_author_meta('ID'), array('size' => 36))); ?>" alt="" width="36" height="36">
                         </div>
                         <div>
                             <span class="timeline-author"><?php the_author(); ?></span>
