@@ -16,7 +16,7 @@
 
 - 正式版請見 [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases)，開發版可下載 [main 分支 ZIP](https://github.com/xiaoluobo58/Re-Sakurairo/archive/refs/heads/main.zip)。
 
-- WordPress 會檢查此儲存庫已發布的正式版本。
+- 啟用主題後，可在 WordPress 後台的「控制台 → 更新」檢查並安裝更新。主題設定中可選擇正式版（預設）、預覽版或關閉更新檢查。
 
 - 既有功能的用法可參考[上游文件](https://docs.fuukei.org)。
 
@@ -44,8 +44,6 @@
 ### 依賴相關：
 
 - 本主題使用 Codestar [Codestar Framework](https://github.com/Codestar/codestar-framework) 作為設置框架
-
-- 本主題使用 YahnisElsts [Plugin Update Checker](https://github.com/YahnisElsts/plugin-update-checker) 以提供主題更新功能
 
 - 本主題使用 Themeum [Kirki](https://github.com/themeum/kirki) 以提供可視化編輯器相關功能
 

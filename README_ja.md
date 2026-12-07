@@ -16,7 +16,7 @@
 
 - [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases) から配布版を、[main ブランチの ZIP](https://github.com/xiaoluobo58/Re-Sakurairo/archive/refs/heads/main.zip) から開発版をダウンロードできます。
 
-- WordPress のテーマ更新では、このリポジトリの公開済みリリースを確認します。
+- テーマを有効化すると、「ダッシュボード → 更新」で更新の確認とインストールができます。テーマ設定では、安定版（既定）、プレビュー版、更新確認の無効化を選べます。
 
 - 継承した機能の使い方は[上流のドキュメント](https://docs.fuukei.org)をご覧ください。
 
@@ -43,8 +43,6 @@
 ### 依存関係：
 
 - 本テーマでは、Codestarさんの[Codestar Framework](https://github.com/Codestar/codestar-framework) を設定用フレームワークとして使用しています。
-
-- 本テーマでは、YahnisElstsさんの[Plugin Update Checker](https://github.com/YahnisElsts/plugin-update-checker) を使って、テーマのアップデートを提供しています。
 
 - 本テーマでは、Themeumさんの[Kirki](https://github.com/themeum/kirki) を使って、ビジュアルエディタ関連の機能を提供しています。
 

@@ -19,7 +19,9 @@
 
 - 正式版请查看 [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases)，开发版可下载 [main 分支 ZIP](https://github.com/xiaoluobo58/Re-Sakurairo/archive/refs/heads/main.zip)。
 
-- WordPress 后台检查此仓库已发布的正式版本。
+- 启用主题后，可在 WordPress 后台的「仪表盘 → 更新」检查并安装来自 [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases) 的更新，无需安装更新插件。主题设置中可选择正式版（默认）、预览版或关闭检查。
+
+- 发布时请让 GitHub Release 的标签与 `style.css` 中的 `Version` 一致（标签可以带 `v` 前缀）。预览版请标记为预发布。更新优先使用发布页上的 `Re-Sakurairo*.zip` 主题包，否则使用该标签的源码 ZIP。
 
 - 在确认你遇到的现象确实是一个 Bug 后，请在 [Issues](https://github.com/xiaoluobo58/Re-Sakurairo/issues/new/choose) 提交问题，并为该问题尽可能的描述清楚，
 按照提供的 issue 模板进行填写，谢谢配合。
@@ -50,7 +52,5 @@
 ### 依赖相关：
 
 - 本主题使用 Codestar [Codestar Framework](https://github.com/Codestar/codestar-framework) 作为设置框架
-
-- 本主题使用 YahnisElsts [Plugin Update Checker](https://github.com/YahnisElsts/plugin-update-checker) 以提供主题更新功能
 
 - 本主题使用 Themeum [Kirki](https://github.com/themeum/kirki) 以提供可视化编辑器相关功能

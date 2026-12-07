@@ -16,7 +16,7 @@
 
 - Download from [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases) or get the [main branch ZIP](https://github.com/xiaoluobo58/Re-Sakurairo/archive/refs/heads/main.zip).
 
-- WordPress checks this repository’s published releases for theme updates.
+- With the theme active, check for and install updates under Dashboard → Updates. In the theme settings, choose the stable channel (default), the preview channel, or disable update checks.
 
 - For inherited theme features, see the [upstream documentation](https://docs.fuukei.org).
 
@@ -44,8 +44,6 @@ View the [Re:Sakurairo contributors](https://github.com/xiaoluobo58/Re-Sakurairo
 ### Dependencies:
 
 - The theme uses Codestar [Codestar Framework](https://github.com/Codestar/codestar-framework) as settings framework. 
-
-- The theme uses YahnisElsts [Plugin Update Checker](https://github.com/YahnisElsts/plugin-update-checker) to provide updates.
 
 - The theme uses Themeum [Kirki](https://github.com/themeum/kirki) to provide visual editor related functions.
 
