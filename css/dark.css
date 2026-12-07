@@ -292,17 +292,18 @@ body.dark #changskin {
 }
 
 body.dark .toc {
-  box-shadow: var(--dark-shadow-normal);
+  --toc-accent: var(--article-theme-highlight, var(--theme-skin-dark, #fbbf24));
+  --toc-rail-color: rgba(255, 255, 255, 0.18);
+  color: var(--dark-text-primary);
   background: var(--dark-bg-secondary);
-  border: 1.5px solid var(--dark-border-color);
+  border-color: var(--dark-border-color);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.24);
 }
 
-body.dark .toc:hover {
-  box-shadow: 0 1px 30px -2px  var(--article-theme-highlight,var(--theme-skin-dark)) !important;
-  background: #1a1a1acc;
+body.dark .toc .toc-link:hover {
+  color: var(--toc-accent) !important;
 }
 
-body.dark .toc>.toc-list li a:hover,
 body.dark .comment h4 a:hover{
   color: var(--article-theme-highlight,var(--theme-skin-dark)) !important;
 }
@@ -730,7 +731,6 @@ body.dark .comment .comment-reply-link:hover {
 }
 
 /* 合并页面布局控件样式 */
-body.dark .toc,
 body.dark .post-footer > :not(section),
 body.dark .post-footer > section > * {
   box-shadow: var(--dark-shadow-normal);
