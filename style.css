@@ -7,7 +7,7 @@ Update URI: https://github.com/xiaoluobo58/Re-Sakurairo
 Author: Created by Fuukei, maintained by xiaoluobo58
 Author URI: https://github.com/xiaoluobo58
 Description: A WordPress theme that is built with AI-assisted reading features, colorful, user-friendly, well-rounded, and rich in functionalities. (Based on Theme Sakura)
-Version: 3.2.0
+Version: 3.2.1-rc.1
 Tested up to: 6.9
 Requires at least: 6.0
 Requires PHP: 8.0
@@ -1272,12 +1272,29 @@ body.dark .site-footer a {
   border-top: 1px solid rgba(0, 0, 0, 0.05);
 }
 
-.theme-info a{
-  color: #0000004d;
+.theme-info .sakura-icon {
+  margin-bottom: 7px;
+  line-height: 0;
 }
 
-.theme-info a:hover{
-  color: var(--theme-skin-matching, #505050);
+.site-footer .theme-credit {
+  color: #68646c;
+}
+
+.theme-credit a {
+  color: #403944;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.theme-credit a:hover,
+.theme-credit a:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+
+.theme-credit-prefix {
+  color: #b53770;
 }
 
 .entry-census {

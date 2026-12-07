@@ -61,8 +61,16 @@ body.dark .site-footer p {
   color: #7d7d7d;
 }
 
-body.dark .theme-info a{
-  color: #7d7d7de6;
+body.dark .site-footer .theme-credit {
+  color: #b5adb8;
+}
+
+body.dark .site-footer .theme-credit a {
+  color: #e4dce5;
+}
+
+body.dark .theme-credit-prefix {
+  color: #f18ab4;
 }
 
 body.dark .showcard .img {
