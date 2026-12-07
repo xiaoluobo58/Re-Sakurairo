@@ -7,7 +7,7 @@ Update URI: https://github.com/xiaoluobo58/Re-Sakurairo
 Author: Created by Fuukei, maintained by xiaoluobo58
 Author URI: https://github.com/xiaoluobo58
 Description: A WordPress theme that is built with AI-assisted reading features, colorful, user-friendly, well-rounded, and rich in functionalities. (Based on Theme Sakura)
-Version: 3.2.1
+Version: 3.2.2-rc.1
 Tested up to: 6.9
 Requires at least: 6.0
 Requires PHP: 8.0
@@ -3448,11 +3448,12 @@ iframe {
 
 .toc-container {
   --toc-offset: calc(var(--site-content-width) / 2 - var(--site-content-gutter) + 8px);
+  --toc-width: min(280px, calc(50vw - var(--toc-offset) - 8px));
   z-index: 99;
   position: absolute;
   inset-block-start: 240px;
   inset-inline-start: calc(50% + var(--toc-offset));
-  inline-size: min(280px, calc(50vw - var(--toc-offset) - 8px));
+  inline-size: var(--toc-width);
   height: 100%;
   padding-block: 10px;
   transition: none;
@@ -3471,15 +3472,15 @@ iframe {
   max-height: 80vh;
   overflow-y: auto;
   scrollbar-width: thin;
-  padding: 10px 6px;
+  padding: 15px clamp(6px, calc((var(--toc-width) - 80px) / 12.5), 16px);
   border: 1px solid rgba(255, 255, 255, 0.72);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.68);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.1);
   -webkit-backdrop-filter: saturate(140%) blur(10px);
   backdrop-filter: saturate(140%) blur(10px);
-  font-size: 0.875rem;
-  line-height: 1.45;
+  font-size: 0.78125rem;
+  line-height: 1.58;
 }
 
 .toc:empty {
