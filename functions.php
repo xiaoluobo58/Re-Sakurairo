@@ -3717,6 +3717,11 @@ if (!iro_opt('login_language_opt') == '1') {
     add_filter('login_display_language_dropdown', '__return_false');
 }
 
+function sakurairo_can_send_admin_password_reset($user_data): bool
+{
+    return is_admin() && $user_data instanceof WP_User && current_user_can('edit_user', $user_data->ID);
+}
+
 if (iro_opt('captcha_select') === 'iro_captcha') {
     function login_CAPTCHA()
     {
@@ -3765,8 +3770,11 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
     /**
      * 忘记密码界面验证码验证
      */
-    function lostpassword_CHECK($errors)
+    function lostpassword_CHECK($errors, $user_data = false)
     {
+        if (sakurairo_can_send_admin_password_reset($user_data)) {
+            return;
+        }
         $img = new Sakura\API\Captcha;
         $check = $img->check_captcha_post($_POST, 'yzm');
         if ($check['code'] !== 5) {
@@ -3774,7 +3782,7 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
         }
     }
 
-    add_action('lostpassword_post', 'lostpassword_CHECK');
+    add_action('lostpassword_post', 'lostpassword_CHECK', 10, 2);
     /** 
      *   注册界面验证码验证
      */
@@ -3878,8 +3886,8 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
     }
     add_filter('authenticate', 'verify_turnstile', 20, 3);
 
-    function turnstile_lostpassword_check($errors) {
-        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    function turnstile_lostpassword_check($errors, $user_data = false) {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || sakurairo_can_send_admin_password_reset($user_data)) {
             return $errors;
         }
         if (!is_string($_POST['cf-turnstile-response'] ?? null) || trim($_POST['cf-turnstile-response']) === '') {
@@ -3906,7 +3914,7 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
 
         return $errors;
     }
-    add_action('lostpassword_post', 'turnstile_lostpassword_check');
+    add_action('lostpassword_post', 'turnstile_lostpassword_check', 10, 2);
 
     function turnstile_registration_check($errors, $sanitized_user_login, $user_email) {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
@@ -3940,26 +3948,11 @@ if (iro_opt('captcha_select') === 'iro_captcha') {
 
 }
 
-// 获取访客 IP
-function get_the_user_ip()
+// 使用 WordPress 及 Web 服务器为当前请求提供的地址。
+function get_the_user_ip(): string
 {
-    // CDN/反向代理场景：从 X-Forwarded-For 取最右侧（最接近源站）的 IP
-    // CDN 会将真实访客 IP 追加到链尾，取最右侧可抵抗在链首插入伪造 IP 的攻击
-    // 不信任 HTTP_CLIENT_IP（非标准头，纯伪造向量）
-    $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
-    // 仅在站点位于反向代理/CDN 之后时才应信任 X-Forwarded-For；
-    // 直接对外暴露的站点可通过该过滤器返回 false 以彻底拒绝 XFF 伪造
-    $trust_forwarded = apply_filters('sakura_trust_x_forwarded_for', true);
-    if ($trust_forwarded && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-        $forwarded_chain = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
-        $candidate = trim(end($forwarded_chain));
-        // 验证为合法 IPv4/IPv6，否则回退到 REMOTE_ADDR
-        if (filter_var($candidate, FILTER_VALIDATE_IP)) {
-            $ip = $candidate;
-        }
-    }
-
-    return apply_filters('wpb_get_ip', $ip);
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    return is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '';
 }
 
 //归档页信息缓存

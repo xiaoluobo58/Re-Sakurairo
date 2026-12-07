@@ -13,21 +13,6 @@ class Captcha
     private const MINT_WINDOW = 600;
     private const MINT_PREFIX = 'sakurairo_captcha_mint_';
 
-    /**
-     * Uses the address supplied by the web server. Proxy integrations may supply
-     * a client IP with sakurairo_captcha_client_ip after validating the proxy.
-     */
-    private function client_ip(): string
-    {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
-        $client_ip = apply_filters('sakurairo_captcha_client_ip', $ip);
-
-        if (!is_string($client_ip) || !filter_var($client_ip, FILTER_VALIDATE_IP)) {
-            $client_ip = $ip;
-        }
-        return filter_var($client_ip, FILTER_VALIDATE_IP) ? inet_pton($client_ip) : '';
-    }
-
     private static function mint_window_prefix(): string
     {
         return self::MINT_PREFIX . sprintf('%010d', intdiv(time(), self::MINT_WINDOW)) . '_';
@@ -38,7 +23,9 @@ class Captcha
         global $wpdb;
 
         $limit = max(1, (int) apply_filters('sakurairo_captcha_mint_limit', 30));
-        $key = self::mint_window_prefix() . hash('sha256', $this->client_ip());
+        $ip = get_the_user_ip();
+        $packed_ip = $ip === '' ? '' : inet_pton($ip);
+        $key = self::mint_window_prefix() . hash('sha256', $packed_ip);
         // Use the unique option name and a conditional update to serialize reservations across workers.
         $inserted = $wpdb->query($wpdb->prepare(
             "INSERT IGNORE INTO $wpdb->options (option_name, option_value, autoload) VALUES (%s, '1', 'no')",
@@ -242,7 +229,7 @@ class Captcha
         return [
             'code' => 1,
             'data' => '',
-            'msg'  => __('Captcha incorrect.', 'sakurairo'),
+            'msg'  => __('Captcha incorrect. Please refresh the captcha and try again.', 'sakurairo'),
         ];
     }
 }
