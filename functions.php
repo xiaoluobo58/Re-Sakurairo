@@ -89,48 +89,7 @@ if (iro_opt('php_notice_filter') != 'inner') {
     }
 }
 
-//Update-Checker
-
-require 'update-checker/update-checker.php';
-use YahnisElsts\PluginUpdateChecker\v5\PucFactory;
-
-function iro_project_update_package($url): bool
-{
-    return is_string($url) && (
-        str_starts_with($url, IRO_PROJECT_URL . '/releases/download/')
-        || str_starts_with($url, 'https://api.github.com/repos/' . IRO_PROJECT_REPOSITORY . '/zipball/')
-    );
-}
-
-if (iro_opt('iro_update_source', 'github') !== 'off') {
-    $iroThemeUpdateChecker = PucFactory::buildUpdateChecker(IRO_PROJECT_URL, get_template_directory() . '/style.css', 're-sakurairo');
-    $iroThemeUpdateChecker->setBranch('main');
-    $iroThemeUpdateChecker->getVcsApi()->enableReleaseAssets('/^Re[-_]Sakurairo(?:[-_.].*)?\.zip$/i');
-    // Inherited tags and development branches are not release packages for this fork.
-    $iroThemeUpdateChecker->addFilter('vcs_update_detection_strategies', static function ($strategies) {
-        return array_intersect_key($strategies, array('latest_release' => true));
-    });
-    $iroThemeUpdateChecker->addResultFilter(static function ($update) {
-        if (!$update || !iro_project_update_package($update->download_url)) {
-            return null;
-        }
-        $update->details_url = IRO_PROJECT_URL . '/releases';
-        return $update;
-    });
-}
-
-// Discard offers left in WordPress's update cache by an earlier upstream build.
-add_filter('site_transient_update_themes', static function ($updates) {
-    $theme = get_template();
-    $offer = (array) ($updates->response[$theme] ?? array());
-    if ($offer && (
-        iro_opt('iro_update_source', 'github') === 'off'
-        || !iro_project_update_package($offer['package'] ?? null)
-    )) {
-        unset($updates->response[$theme]);
-    }
-    return $updates;
-});
+require get_template_directory() . '/inc/theme-updates.php';
 
 add_action('init', 'set_user_locale');
 function set_user_locale() {

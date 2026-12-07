@@ -4135,9 +4135,10 @@ $project_support_link = sprintf(
       array(
         'id' => 'iro_update_source',
         'type' => 'select',
-        'title' => __('Theme Update Source', 'sakurairo_csf'),
+        'title' => __('Theme Update Channel', 'sakurairo_csf'),
         'options' => array(
-          'github' => __('Re:Sakurairo GitHub Releases', 'sakurairo_csf'),
+          'github' => 'GitHub · ' . __('Stable Channel', 'sakurairo_csf'),
+          'github_preview' => 'GitHub · ' . __('Preview Channel', 'sakurairo_csf'),
           'off' => __('Disable update checks', 'sakurairo_csf'),
         ),
         'default' => 'github',
