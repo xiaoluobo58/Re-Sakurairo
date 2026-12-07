@@ -3980,3 +3980,39 @@ msgstr ""
 #. Author URI of the plugin/theme
 msgid "https://github.com/Fuukei"
 msgstr ""
+
+msgid "Project documentation"
+msgstr ""
+
+msgid "Edit navigation menus"
+msgstr ""
+
+msgid "Update emoticon list"
+msgstr ""
+
+msgid "Get help on GitHub"
+msgstr ""
+
+msgid "Internal Version"
+msgstr ""
+
+msgid "Project Address"
+msgstr ""
+
+msgid "Releases"
+msgstr ""
+
+msgid "Download main branch ZIP"
+msgstr ""
+
+msgid "Re:Sakurairo GitHub Releases"
+msgstr ""
+
+msgid "Disable update checks"
+msgstr ""
+
+msgid "Installed theme files"
+msgstr ""
+
+msgid "Re:Sakurairo main branch via jsDelivr"
+msgstr ""

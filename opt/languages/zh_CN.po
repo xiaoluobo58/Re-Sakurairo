@@ -4501,3 +4501,39 @@ msgstr ""
 #. Author URI of the plugin/theme
 msgid "https://github.com/Fuukei"
 msgstr ""
+
+msgid "Project documentation"
+msgstr "项目文档"
+
+msgid "Edit navigation menus"
+msgstr "编辑导航菜单"
+
+msgid "Update emoticon list"
+msgstr "更新表情列表"
+
+msgid "Get help on GitHub"
+msgstr "在 GitHub 获取帮助"
+
+msgid "Internal Version"
+msgstr "内部版本"
+
+msgid "Project Address"
+msgstr "项目地址"
+
+msgid "Releases"
+msgstr "正式发布"
+
+msgid "Download main branch ZIP"
+msgstr "下载 main 分支 ZIP"
+
+msgid "Re:Sakurairo GitHub Releases"
+msgstr "Re:Sakurairo GitHub 正式发布"
+
+msgid "Disable update checks"
+msgstr "关闭更新检查"
+
+msgid "Installed theme files"
+msgstr "已安装的主题文件"
+
+msgid "Re:Sakurairo main branch via jsDelivr"
+msgstr "通过 jsDelivr 加载 Re:Sakurairo 的 main 分支"

@@ -187,7 +187,7 @@ class BangumiAPI
     private function http_get_contents($url)
     {
         $response = wp_remote_get($url, [
-            'user-agent' => 'mirai-mamori/Sakurairo(https://github.com/mirai-mamori/Sakurairo):WordPressTheme',
+            'user-agent' => IRO_PROJECT_REPOSITORY . '(' . IRO_PROJECT_URL . '):WordPressTheme',
             'timeout' => 15     // 设置超时时间为15秒，默认值是5秒；和bilibili模板保持一致
             ]);
         if (!is_wp_error($response) && wp_remote_retrieve_response_code($response) === 200) {

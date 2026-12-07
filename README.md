@@ -6,22 +6,20 @@
 
 > Sakurairo 主题的社区维护重构版
 
-[![GitHub release](https://img.shields.io/github/v/release/xiaoluobo58/Re-Sakurairo.svg?style=for-the-badge&logo=appveyor)](https://github.com/xiaoluobo58/Re-Sakurairo/releases/latest)
+[![GitHub release](https://img.shields.io/github/v/release/xiaoluobo58/Re-Sakurairo.svg?style=for-the-badge&logo=appveyor)](https://github.com/xiaoluobo58/Re-Sakurairo/releases)
 [![GitHub Release Date](https://img.shields.io/github/release-date/xiaoluobo58/Re-Sakurairo?style=for-the-badge&logo=appveyor)](https://github.com/xiaoluobo58/Re-Sakurairo/releases)
-![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/xiaoluobo58/Re-Sakurairo?style=for-the-badge&logo=appveyor)[
-    ![jsDelivr hits (GitHub)](https://img.shields.io/jsdelivr/gh/hm/Fuukei/Public_Repository?color=red&logo=jsdelivr&logoColor=red&style=for-the-badge)](https://www.jsdelivr.com/package/gh/mirai-mamori/sakurairo)
-
-![Alt](https://repobeats.axiom.co/api/embed/292776675b642d6dc86f264f4b71ed411ee9be91.svg "Repobeats analytics image")
+![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/xiaoluobo58/Re-Sakurairo?style=for-the-badge&logo=appveyor)
+[![jsDelivr hits (GitHub)](https://img.shields.io/jsdelivr/gh/hm/xiaoluobo58/Re-Sakurairo?color=red&logo=jsdelivr&logoColor=red&style=for-the-badge)](https://www.jsdelivr.com/package/gh/xiaoluobo58/Re-Sakurairo)
 
 ## 版本简介：
 
-[![image](https://s.nmxc.ltd/sakurairo_vision/@3.0/readme/cn.webp)](https://docs.fuukei.org/)
+[![image](https://s.nmxc.ltd/sakurairo_vision/@3.0/readme/cn.webp)](https://github.com/xiaoluobo58/Re-Sakurairo/releases)
 
 ## 下载及使用相关：
 
-- 你可以前往 [Github Release](https://github.com/xiaoluobo58/Re-Sakurairo/releases/latest) 下载
+- 正式版请查看 [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases)，开发版可下载 [main 分支 ZIP](https://github.com/xiaoluobo58/Re-Sakurairo/archive/refs/heads/main.zip)。
 
-- 使用Sakurairo原作者维护的 [无缝更新插件](https://github.com/mirai-mamori/wp-seamless-update/releases/latest) 第一时间获取最新更新
+- WordPress 后台检查此仓库已发布的正式版本。
 
 - 在确认你遇到的现象确实是一个 Bug 后，请在 [Issues](https://github.com/xiaoluobo58/Re-Sakurairo/issues/new/choose) 提交问题，并为该问题尽可能的描述清楚，
 按照提供的 issue 模板进行填写，谢谢配合。
@@ -39,7 +37,7 @@
 
 ### 开源相关：
 
-- 本主题**基于 [Sakura V3 Series](https://github.com/mashirozx/sakura/tree/3.x) 与[Sakurairo](https://github.com/mirai-mamori/Sakurairo)主题进行重构开发**，使用 [GPL V2.0](https://github.com/xiaoluobo58/Re-Sakurairo/blob/master/LICENSE) 协议开源。
+- 本主题**基于 [Sakura V3 Series](https://github.com/mashirozx/sakura/tree/3.x) 与[Sakurairo](https://github.com/mirai-mamori/Sakurairo)主题进行重构开发**，使用 [GPL V2.0](LICENSE) 协议开源。
 
 - 本主题使用了部分来自互联网的特效。由于版权及开源协议不明，无法具体说明相关信息。如果本主题使用到您制作的特效，烦请您通过Github Issues系统来与我们取得联系。
 

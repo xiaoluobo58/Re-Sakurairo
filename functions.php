@@ -10,10 +10,12 @@
 
 include_once('inc/classes/IpLocation.php');
 
-define('IRO_VERSION', wp_get_theme()->get('Version'));
+define('IRO_VERSION', wp_get_theme(get_template())->get('Version'));
 define('BUILD_VERSION', '3');
 define('INT_VERSION', '20.1.0');
-define('SSU_URL', 'https://api.fuukei.org/update/ssu.json');
+define('IRO_PROJECT_REPOSITORY', 'xiaoluobo58/Re-Sakurairo');
+define('IRO_PROJECT_URL', 'https://github.com/' . IRO_PROJECT_REPOSITORY);
+define('IRO_PROJECT_CDN_URL', 'https://fastly.jsdelivr.net/gh/' . IRO_PROJECT_REPOSITORY . '@main');
 
 function check_php_version($preset_version)
 {
@@ -61,10 +63,16 @@ require get_template_directory() . '/user/modules/shuoshuo.php';
 require get_template_directory() . '/user/modules/shuoshuo-feed.php';
 require get_template_directory() . '/user/modules/archive-cache.php';
 
-$shared_lib_basepath = iro_opt('shared_library_basepath') ? get_template_directory_uri() : (iro_opt('lib_cdn_path', 'https://fastly.jsdelivr.net/gh/mirai-mamori/Sakurairo@') . IRO_VERSION);
-$core_lib_basepath = iro_opt('dev_mode',false) ? get_template_directory_uri() : 
-                    (iro_opt('core_library_basepath',true) ? get_template_directory_uri() : 
-                    (iro_opt('lib_cdn_path', 'https://fastly.jsdelivr.net/gh/mirai-mamori/Sakurairo@') . IRO_VERSION));
+function iro_bundled_asset_basepath(bool $local): string
+{
+    if (!$local && iro_opt('lib_cdn_path') === IRO_PROJECT_CDN_URL) {
+        return IRO_PROJECT_CDN_URL;
+    }
+    return get_template_directory_uri();
+}
+
+$shared_lib_basepath = iro_bundled_asset_basepath((bool) iro_opt('shared_library_basepath'));
+$core_lib_basepath = iro_bundled_asset_basepath(iro_opt('dev_mode', false) || iro_opt('core_library_basepath', true));
 
 // 屏蔽php日志信息
 if (iro_opt('php_notice_filter') != 'inner') {
@@ -86,24 +94,43 @@ if (iro_opt('php_notice_filter') != 'inner') {
 require 'update-checker/update-checker.php';
 use YahnisElsts\PluginUpdateChecker\v5\PucFactory;
 
-function UpdateCheck($url, $flag = 'Sakurairo')
+function iro_project_update_package($url): bool
 {
-    return PucFactory::buildUpdateChecker(
-        $url,
-        __FILE__,
-        $flag
+    return is_string($url) && (
+        str_starts_with($url, IRO_PROJECT_URL . '/releases/download/')
+        || str_starts_with($url, 'https://api.github.com/repos/' . IRO_PROJECT_REPOSITORY . '/zipball/')
     );
 }
-switch (iro_opt('iro_update_source')) {
-    case 'github':
-        $iroThemeUpdateChecker = UpdateCheck('https://github.com/mirai-mamori/Sakurairo', 'Sakurairo');
-        break;
-    case 'upyun':
-        $iroThemeUpdateChecker = UpdateCheck('https://api.fuukei.org/update/jsdelivr.json');
-        break;
-    case 'official_building':
-        $iroThemeUpdateChecker = UpdateCheck('https://api.fuukei.org/update/' . iro_opt('iro_update_channel') . '/check.json');
+
+if (iro_opt('iro_update_source', 'github') !== 'off') {
+    $iroThemeUpdateChecker = PucFactory::buildUpdateChecker(IRO_PROJECT_URL, get_template_directory() . '/style.css', 're-sakurairo');
+    $iroThemeUpdateChecker->setBranch('main');
+    $iroThemeUpdateChecker->getVcsApi()->enableReleaseAssets('/^Re[-_]Sakurairo(?:[-_.].*)?\.zip$/i');
+    // Inherited tags and development branches are not release packages for this fork.
+    $iroThemeUpdateChecker->addFilter('vcs_update_detection_strategies', static function ($strategies) {
+        return array_intersect_key($strategies, array('latest_release' => true));
+    });
+    $iroThemeUpdateChecker->addResultFilter(static function ($update) {
+        if (!$update || !iro_project_update_package($update->download_url)) {
+            return null;
+        }
+        $update->details_url = IRO_PROJECT_URL . '/releases';
+        return $update;
+    });
 }
+
+// Discard offers left in WordPress's update cache by an earlier upstream build.
+add_filter('site_transient_update_themes', static function ($updates) {
+    $theme = get_template();
+    $offer = (array) ($updates->response[$theme] ?? array());
+    if ($offer && (
+        iro_opt('iro_update_source', 'github') === 'off'
+        || !iro_project_update_package($offer['package'] ?? null)
+    )) {
+        unset($updates->response[$theme]);
+    }
+    return $updates;
+});
 
 add_action('init', 'set_user_locale');
 function set_user_locale() {
@@ -1876,308 +1903,6 @@ function admin_ini()
 }
 add_action('admin_enqueue_scripts', 'admin_ini');
 
-/*
- * 后台通知
- */
-/**
- * 在提供权限的情况下，为管理员用户显示通知并更新 meta 值
- */
-function theme_admin_notice_callback()
-{
-    // 判断当前用户是否为管理员
-    if (!current_user_can('manage_options')) {
-        return;
-    }
-
-    // 读取 meta 值
-    $meta_value = get_user_meta(get_current_user_id(), 'theme_admin_notice', true);
-
-    // 判断 meta 值是否存在
-    if ($meta_value) {
-        return; // 如果存在，退出函数，避免重复加载通知
-    }
-
-    // 显示通知
-    $theme_name = 'Sakurairo';
-    switch (get_user_locale()) {
-        case 'zh_CN':
-            $thankyou = '感谢你使用 ' . $theme_name . ' 主题！这里有一些需要你的许可的东西(*/ω＼*)';
-            $dislike = '不，谢谢';
-            $allow_send = '允许发送你的主题版本数据以便官方统计';
-            break;
-
-        case 'zh_TW':
-            $thankyou = '感謝你使用 ' . $theme_name . ' 主題！以下是一些需要你許可的內容。';
-            $dislike = '謝謝，不用了';
-            $allow_send = '允許出於統計目的發送主題版本数据';
-            break;
-
-        case 'ja':
-        case 'ja_JP':
-            $thankyou = 'ご使用いただきありがとうございます！以下は、あなたの許可が必要なコンテンツです。';
-            $dislike = 'いいえ、結構です';
-            $allow_send = '統計目的のためにあなたのテーマバージョンを送信することを許可する';
-            break;
-
-        default:
-            $thankyou = 'Thank you for using the ' . $theme_name . ' theme! There is something that needs your approval.';
-            $dislike = 'No, thanks';
-            $allow_send = 'Allow sending your theme version for statistical purposes';
-            break;
-    }
-    $theme_notice_nonce = wp_create_nonce('theme_admin_notice_action');
-    ?>
-                                <div class="notice notice-success" id="send-ver-tip">
-                                    <p><?php echo $thankyou; ?></p>
-                                    <button class="button" onclick="dismiss_notice()"><?php echo $dislike; ?></button>
-                                    <button class="button" onclick="update_option()"><?php echo $allow_send; ?></button>
-                                </div>
-                                <script>
-                                    function dismiss_notice() {
-                                        // 隐藏通知
-                                        document.getElementById( "send-ver-tip" ).style.display = "none";
-                                        // 写入 1 到 meta
-                                        var data = new FormData();
-                                        data.append( 'action', 'update_theme_admin_notice_meta' );
-                                        data.append( 'user_id', '<?php echo get_current_user_id(); ?>' );
-                                        data.append( 'meta_key', 'theme_admin_notice' );
-                                        data.append( 'meta_value', '1' );
-                                        data.append( 'nonce', '<?php echo esc_js($theme_notice_nonce); ?>' );
-                                        fetch( '<?php echo admin_url('admin-ajax.php'); ?>', {
-                                            method: 'POST',
-                                            body: data
-                                        } );
-                                    }
-
-                                    function update_option() {
-                                        // 隐藏通知
-                                        document.getElementById( "send-ver-tip" ).style.display = "none";
-                                        // 发送 AJAX 请求
-                                        var xhr = new XMLHttpRequest();
-                                        xhr.open( "POST", "<?php echo admin_url('admin-ajax.php'); ?>", true );
-                                        xhr.setRequestHeader( "Content-Type", "application/x-www-form-urlencoded" );
-                                        xhr.send( "action=update_theme_option&option=send_theme_version&value=1&nonce=<?php echo esc_js($theme_notice_nonce); ?>" );
-
-                                        // 写入 1 到 meta
-                                        var data = new FormData();
-                                        data.append( 'action', 'update_theme_admin_notice_meta' );
-                                        data.append( 'user_id', '<?php echo get_current_user_id(); ?>' );
-                                        data.append( 'meta_key', 'theme_admin_notice' );
-                                        data.append( 'meta_value', '1' );
-                                        data.append( 'nonce', '<?php echo esc_js($theme_notice_nonce); ?>' );
-                                        fetch( '<?php echo admin_url('admin-ajax.php'); ?>', {
-                                            method: 'POST',
-                                            body: data
-                                        } );
-                                    }
-                                </script>
-                                <?php
-}
-add_action('admin_notices', 'theme_admin_notice_callback');
-
-/**
- * 检查父主题文件夹名称是否正确
- * 如果名称不正确，尝试重命名或显示管理员警告信息
- */
-
-function theme_folder_check_on_admin_init() {
-    // 获取当前父主题文件夹名称及路径
-    $current_theme_path = get_template_directory();
-    $theme_folder_name = basename($current_theme_path);
-    $correct_theme_folder = 'Sakurairo';
-    $user_locale = get_user_locale();
-
-    // 仅管理员用户处理
-    if (!current_user_can('manage_options')) {
-        return;
-    }
-
-    // 当主题文件夹名称不正确时
-    if ($theme_folder_name !== $correct_theme_folder) {
-        $correct_theme_path = trailingslashit(dirname($current_theme_path)) . $correct_theme_folder;
-
-        // 如果目标路径已存在
-        if (file_exists($correct_theme_path)) {
-            if (is_writable($correct_theme_path)) {
-                $is_writable = true;
-            } else {
-                $is_writable = false;
-            }
-            add_action('admin_notices', function () use ($theme_folder_name, $correct_theme_folder, $user_locale,$is_writable) {
-                switch ( $user_locale ) {
-                    case 'zh_CN':
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>警告：</strong> 当前父主题文件夹名称为 <code><?php echo esc_html( $theme_folder_name ); ?></code>，但目标名称 <code><?php echo esc_html( $correct_theme_folder ); ?></code> 已存在。请手动检查主题文件夹。</p>
-                            <?php if ($is_writable) { ?> <br><a href="/wp-admin/admin.php?iro_act=del_exist_theme" class="page-title-action">点击此处立即删除重名主题</a> <?php } ?>
-                        </div>
-                        <?php
-                        break;
-                    case 'zh_TW':
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>警告：</strong> 目前父主題資料夾名稱為 <code><?php echo esc_html( $theme_folder_name ); ?></code>，但目標名稱 <code><?php echo esc_html( $correct_theme_folder ); ?></code> 已存在。請手動檢查主題資料夾。</p>
-                            <?php if ($is_writable) { ?> <br><a href="/wp-admin/admin.php?iro_act=del_exist_theme" class="page-title-action">點擊此處立即刪除重名的主題</a> <?php } ?>
-                        </div>
-                        <?php
-                        break;
-                    case 'ja':
-                    case 'ja_JP':
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>警告：</strong> 現在の親テーマフォルダ名は <code><?php echo esc_html( $theme_folder_name ); ?></code> ですが、対象の名前 <code><?php echo esc_html( $correct_theme_folder ); ?></code> は既に存在します。テーマフォルダを手動で確認してください。</p>
-                            <?php if ($is_writable) { ?> <br><a href="/wp-admin/admin.php?iro_act=del_exist_theme" class="page-title-action">ここをクリックして、重複するテーマをすぐに削除します</a> <?php } ?>
-                        </div>
-                        <?php
-                        break;
-                    default :
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>Warning:</strong> The current parent theme folder name is <code><?php echo esc_html( $theme_folder_name ); ?></code>, but the target name <code><?php echo esc_html( $correct_theme_folder ); ?></code> already exists. Please manually check the theme folder.</p>
-                            <?php if ($is_writable) { ?> <br><a href="/wp-admin/admin.php?iro_act=del_exist_theme" class="page-title-action">Click here to immediately delete the duplicate theme</a> <?php } ?>
-                        </div>
-                        <?php
-                        break;
-                }
-            });
-            return;
-        }
-
-        // 尝试重命名文件夹
-        if (rename($current_theme_path, $correct_theme_path)) {
-            switch_theme($correct_theme_folder);
-        } else {
-            add_action('admin_notices', function () use ($theme_folder_name, $correct_theme_folder, $user_locale) {
-                switch ( $user_locale ) {
-                    case 'zh_CN':
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>警告：</strong> 当前父主题文件夹名称为 <code><?php echo esc_html( $theme_folder_name ); ?></code>，无法重命名为 <code><?php echo esc_html( $correct_theme_folder ); ?></code>。请检查文件系统权限。</p>
-                        </div>
-                        <?php
-                        break;
-                    case 'zh_TW':
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>警告：</strong> 目前父主題資料夾名稱為 <code><?php echo esc_html( $theme_folder_name ); ?></code>，無法重新命名為 <code><?php echo esc_html( $correct_theme_folder ); ?></code>。請檢查檔案系統權限。</p>
-                        </div>
-                        <?php
-                        break;
-                    case 'ja':
-                    case 'ja_JP':
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>警告：</strong> 現在の親テーマフォルダ名は <code><?php echo esc_html( $theme_folder_name ); ?></code> ですが、<code><?php echo esc_html( $correct_theme_folder ); ?></code> にリネームできませんでした。ファイルシステムの権限を確認してください。</p>
-                        </div>
-                        <?php
-                        break;
-                    default:
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>Warning:</strong> The current parent theme folder name is <code><?php echo esc_html( $theme_folder_name ); ?></code>, and it cannot be renamed to <code><?php echo esc_html( $correct_theme_folder ); ?></code>. Please check the file system permissions.</p>
-                        </div>
-                        <?php
-                        break;
-                }
-            });
-        }
-    } 
-    // 当主题文件夹名称正确时，检查目录权限
-    else {
-        if (!is_writable($current_theme_path)) {
-            add_action('admin_notices', function () use ($current_theme_path, $user_locale) {
-                switch ($user_locale) {
-                    case 'zh_CN':
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>警告：</strong> 当前主题目录 <code><?php echo esc_html($current_theme_path); ?></code> 不可写。请检查文件系统权限。</p>
-                        </div>
-                        <?php
-                        break;
-                    case 'zh_TW':
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>警告：</strong> 目前主題目錄 <code><?php echo esc_html($current_theme_path); ?></code> 不可寫。請檢查檔案系統權限。</p>
-                        </div>
-                        <?php
-                        break;
-                    case 'ja':
-                    case 'ja_JP':
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>警告：</strong> 現在のテーマディレクトリ <code><?php echo esc_html($current_theme_path); ?></code> は書き込み不可です。ファイルシステムの権限を確認してください。</p>
-                        </div>
-                        <?php
-                        break;
-                    default:
-                        ?>
-                        <div class="notice notice-error is-dismissible">
-                            <p><strong>Warning:</strong> The current theme directory <code><?php echo esc_html($current_theme_path); ?></code> is not writable. Please check the file system permissions.</p>
-                        </div>
-                        <?php
-                        break;
-                }
-            });
-        }
-    }
-}
-
-// 在后台初始化时执行检查
-add_action('admin_init', 'theme_folder_check_on_admin_init');
-
-// AJAX 处理函数 - 更新主题选项
-add_action('wp_ajax_update_theme_option', 'update_theme_option');
-function update_theme_option()
-{
-    if (!current_user_can('manage_options')) {
-        wp_die('Forbidden', '', array('response' => 403));
-    }
-
-    check_ajax_referer('theme_admin_notice_action', 'nonce');
-
-    if (!isset($_POST['option']) || !isset($_POST['value'])) {
-        wp_die('Missing required parameters');
-    }
-
-    $option = sanitize_key(wp_unslash($_POST['option']));
-    $value = sanitize_text_field(wp_unslash($_POST['value']));
-
-    if ($option !== 'send_theme_version') {
-        wp_die('Invalid option', '', array('response' => 400));
-    }
-
-    $value = in_array($value, array('1', 'true', 'on'), true) ? '1' : '0';
-
-    iro_opt_update($option, $value);
-    wp_die();
-}
-
-// AJAX 处理函数 - 写入 theme_admin_notice 元值
-add_action('wp_ajax_update_theme_admin_notice_meta', 'update_theme_admin_notice_meta');
-function update_theme_admin_notice_meta()
-{
-    if (!current_user_can('manage_options')) {
-        wp_die('Forbidden', '', array('response' => 403));
-    }
-
-    check_ajax_referer('theme_admin_notice_action', 'nonce');
-
-    if (!isset($_POST['user_id']) || !isset($_POST['meta_key']) || !isset($_POST['meta_value'])) {
-        wp_die('Missing required parameters');
-    }
-
-    $user_id = absint(wp_unslash($_POST['user_id']));
-    $meta_key = sanitize_key(wp_unslash($_POST['meta_key']));
-    $meta_value = sanitize_text_field(wp_unslash($_POST['meta_value']));
-
-    if ($user_id !== get_current_user_id() || $meta_key !== 'theme_admin_notice') {
-        wp_die('Invalid target', '', array('response' => 400));
-    }
-
-    update_user_meta($user_id, $meta_key, $meta_value);
-    wp_die();
-}
-
 // 主动resize触发wp_scripts后台排版修正，防止左侧导航栏飞出
 add_action('admin_footer',function() {
     ?><script>
@@ -2747,34 +2472,6 @@ function permalink_tip()
 add_action('admin_notices', 'permalink_tip');
 //code end
 
-//发送主题版本号 
-function send_theme_version()
-{
-    $theme = wp_get_theme();
-    $version = $theme->get('Version');
-    $data = array(
-        'date' => date('Y-m-d H:i:s'),
-        'version' => $version
-    );
-    $args = array(
-        'body' => $data,
-        'timeout' => '5',
-        'redirection' => '5',
-        'httpversion' => '1.0',
-        'blocking' => true,
-        'headers' => array(),
-        'cookies' => array()
-    );
-    wp_remote_post('https://api.fuukei.org/version-stat/index.php', $args);
-}
-
-if (iro_opt('send_theme_version') == '1') {
-    if (!wp_next_scheduled('daily_event')) {
-        wp_schedule_event(time(), 'daily', 'daily_event');
-    }
-    add_action('daily_event', 'send_theme_version');
-}
-
 //解析短代码  
 function register_shortcodes() {
     // 提示块
@@ -2993,7 +2690,7 @@ function register_shortcodes() {
     
     add_shortcode('ghcard', function($attr, $content = '') {
         //获取内容
-        $atts = shortcode_atts(array("path" => "mirai-mamori/Sakurairo"), $attr);
+        $atts = shortcode_atts(array("path" => IRO_PROJECT_REPOSITORY), $attr);
 
         $path = trim($atts['path']);
 
@@ -4846,20 +4543,6 @@ function iro_action_operator()
             echo $gallery->webp();
             echo 'Done!';
             break;
-        case 'del_exist_theme':
-            $current_theme_folder = basename(get_template_directory());
-            if ($current_theme_folder != 'Sakurairo') {
-                if (!function_exists('WP_Filesystem')) {
-                    require_once ABSPATH . 'wp-admin/includes/file.php';
-                }
-                WP_Filesystem();
-                global $wp_filesystem;
-                $wp_filesystem->delete(get_theme_root() . '/Sakurairo', true);
-                wp_safe_redirect(admin_url(), 302); //重载theme_folder_check_on_admin_init流程
-            } else {
-                wp_safe_redirect(admin_url(), 302);
-                return;
-            }
     }
 }
 iro_action_operator();

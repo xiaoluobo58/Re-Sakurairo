@@ -23,6 +23,16 @@ array(
 $vision_resource_basepath = get_option('iro_options')['vision_resource_basepath'] ?? 'https://s.nmxc.ltd/sakurairo_vision/@3.0/';
 
 $prefix = 'iro_options';
+$project_docs_link = sprintf(
+    '<a href="%s">%s</a>',
+    esc_url(IRO_PROJECT_URL . '#readme'),
+    esc_html__('Project documentation', 'sakurairo_csf')
+);
+$project_support_link = sprintf(
+    '<a href="%s">%s</a>',
+    esc_url(IRO_PROJECT_URL . '/issues'),
+    esc_html__('Get help on GitHub', 'sakurairo_csf')
+);
 
   if ( ! function_exists( 'iro_validate_optional_url' ) ) {
     function iro_validate_optional_url( $value ) {
@@ -44,17 +54,12 @@ $prefix = 'iro_options';
 
       array(
         'type'    => 'heading',
-        'content' => __('Thank you to everyone who supports us!','sakurairo_csf'),
+        'content' => 'Re:Sakurairo',
       ),
 
       array(
         'type'    => 'content',
-        'content' => __('<a href="https://afdian.com/a/mamori"><img alt="afdian" height="50" src="https://s.nmxc.ltd/sakurairo_vision/@3.0/readme/afdian.webp"></a><a href="https://liberapay.com/furina/donate"><img alt="liberapay" height="50" src="https://s.nmxc.ltd/sakurairo_vision/@3.0/readme/liberapay.webp"></a><a href="https://app.unifans.io/c/somekawahitomi"><img alt="unifans" height="50" src="https://s.nmxc.ltd/sakurairo_vision/@3.0/readme/unifans.webp"></a>','sakurairo_csf'),
-      ),
-
-      array(
-        'type'    => 'content',
-        'content' => __('<img src="https://fuukei-api.nyat.icu/api/sponsors"  alt="Sponsor" width="100%" height="100%" />','sakurairo_csf'),
+        'content' => $project_docs_link . ' | ' . $project_support_link,
       ),
 
     )
@@ -69,7 +74,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Preliminary/">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -191,7 +196,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Global/#%E5%A4%96%E8%A7%82%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -338,7 +343,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Global/#%E5%AD%97%E4%BD%93%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -443,7 +448,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Global/#%E5%AF%BC%E8%88%AA%E8%8F%9C%E5%8D%95%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page</br>Aou can edit your nav menu content <a href="/wp-admin/nav-menus.php">here</a>','sakurairo_csf'),
+        'content' => $project_docs_link . ' | ' . sprintf('<a href="%s">%s</a>', esc_url(admin_url('nav-menus.php')), esc_html__('Edit navigation menus', 'sakurairo_csf')),
       ),
 
       array(
@@ -599,7 +604,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Global/#%E6%A0%B7%E5%BC%8F%E8%8F%9C%E5%8D%95%E5%92%8C%E5%89%8D%E5%8F%B0%E8%83%8C%E6%99%AF%E7%9B%B8%E5%85%B3%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -824,7 +829,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Global/#%E9%A1%B5%E5%B0%BE%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -1040,7 +1045,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Global/#%E7%AB%99%E5%86%85%E6%90%9C%E7%B4%A2%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -1146,7 +1151,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Global/#%E9%A2%9D%E5%A4%96%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -1444,7 +1449,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Homepage/#%E5%B0%81%E9%9D%A2%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -1895,7 +1900,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Homepage/#%E5%B0%81%E9%9D%A2%E7%A4%BE%E4%BA%A4%E5%8C%BA%E5%9F%9F%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -2299,7 +2304,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Homepage/#%E5%B1%95%E7%A4%BA%E5%8C%BA%E5%9F%9F%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -2402,7 +2407,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Homepage/#%E6%96%87%E7%AB%A0%E5%8C%BA%E5%9F%9F%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -2543,7 +2548,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Pages/#%E7%BB%BC%E5%90%88%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -2630,7 +2635,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Pages/#%E6%96%87%E7%AB%A0%E9%A1%B5%E9%9D%A2%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -2840,7 +2845,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Pages/#%E6%A8%A1%E6%9D%BF%E9%A1%B5%E9%9D%A2%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -3110,7 +3115,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Pages/#%E8%AF%84%E8%AE%BA%E7%9B%B8%E5%85%B3%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -3186,7 +3191,7 @@ $prefix = 'iro_options';
         'id'         => 'smilies_dir',
         'type'       => 'text',
         'title' => __('Path To Custom Expression','sakurairo_csf'),
-        'desc' => __('Click <a href="./admin.php?update_custom_smilies=true" target="_blank">here</a> updating emoticon list. Specific usage reference: <a href="https://docs.fuukei.org/Sakurairo/Pages/#%E8%AF%84%E8%AE%BA%E7%9B%B8%E5%85%B3%E8%AE%BE%E7%BD%AE" target="_blank">Comment related settings</a>','sakurairo_csf'),
+        'desc' => sprintf('<a href="%s">%s</a> | %s', esc_url(admin_url('admin.php?update_custom_smilies=true')), esc_html__('Update emoticon list', 'sakurairo_csf'), $project_docs_link),
         'dependency' => array( 'smilies_list', 'any', 'custom', '', 'true' ),
       ),
 
@@ -3397,7 +3402,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Others/#%E7%99%BB%E5%BD%95%E7%95%8C%E9%9D%A2%E5%92%8C%E4%BB%AA%E8%A1%A8%E7%9B%98%E7%9B%B8%E5%85%B3%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -3578,7 +3583,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Others/#ChatGPT%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -3776,7 +3781,7 @@ $prefix = 'iro_options';
       array(
         'type' => 'submessage',
         'style' => 'info',
-        'content' => __('You can click <a href="https://docs.fuukei.org/Sakurairo/Others/#%E4%BD%8E%E4%BD%BF%E7%94%A8%E8%AE%BE%E7%BD%AE">here</a> to learn how to set the options on this page','sakurairo_csf'),
+        'content' => $project_docs_link,
       ),
 
       array(
@@ -3904,7 +3909,7 @@ $prefix = 'iro_options';
         .'<br/><strong><a href="https://www.lightgalleryjs.com/demos/thumbnails/">Demos</a></strong> | <strong><a href="https://www.lightgalleryjs.com/docs/settings/">Reference</a></strong> | <strong><a href="https://fastly.jsdelivr.net/npm/lightgallery@latest/plugins/">Plugin List</a></strong> '
         .'<br/> Please write settings in JavaScript. An example has been provided as default setting.'
         .'<br/> It should be captiable for Most User using WordPress Guttenberg Editor.'
-        .'<br/>Submit new discussion on Github for assistance. https://github.com/mirai-mamori/Sakurairo/discussions','sakurairo_csf')       ,
+        ,'sakurairo_csf') . '<br>' . $project_support_link,
         'dependency' => array( 'lightbox', '==', 'lightgallery', '', 'true' ),
       ),
 
@@ -4108,7 +4113,18 @@ $prefix = 'iro_options';
       array(
         'type'    => 'submessage',
         'style'   => 'normal',
-        'content' => sprintf(__('Theme Sakurairo Version %s | Internal Version %s | <a href="https://github.com/mirai-mamori/Sakurairo">Project Address</a>','sakurairo_csf'), IRO_VERSION, INT_VERSION), 
+        'content' => sprintf(
+          'Re:Sakurairo %s | %s %s | <a href="%s">%s</a> | <a href="%s">%s</a> | <a href="%s">%s</a>',
+          esc_html(IRO_VERSION),
+          esc_html__('Internal Version', 'sakurairo_csf'),
+          esc_html(INT_VERSION),
+          esc_url(IRO_PROJECT_URL),
+          esc_html__('Project Address', 'sakurairo_csf'),
+          esc_url(IRO_PROJECT_URL . '/releases'),
+          esc_html__('Releases', 'sakurairo_csf'),
+          esc_url(IRO_PROJECT_URL . '/archive/refs/heads/main.zip'),
+          esc_html__('Download main branch ZIP', 'sakurairo_csf')
+        ),
       ),
 
       array(
@@ -4117,47 +4133,14 @@ $prefix = 'iro_options';
       ),
 
       array(
-        'id'          => 'iro_update_source',
-        'type'        => 'image_select',
-        'title' => __('Theme Update Source','sakurairo_csf'),
-        'options'     => array(
-          'github'  => $vision_resource_basepath . 'options/update_source_github.webp',
-          'upyun'  => $vision_resource_basepath . 'options/update_source_wafpro.webp',
-          'official_building'  => $vision_resource_basepath . 'options/update_source_iro.webp',
-        ),
-        'desc' => __('If you are using a server set up in mainland China, please use the Upyun source or the official theme source as your theme update source','sakurairo_csf'),
-        'default'     => 'github'
-      ),
-
-      array(
-        'id' => 'channel_validate_value',
-        'type' => 'text',
-        'title' => __('Theme Update Test Channel Disclaimer','sakurairo_csf'),
-        'dependency' => array(
-          array( 'core_library_basepath', '==', 'true', '', 'true' ),
-          array( 'shared_library_basepath', '==', 'true' ),
-          array( 'iro_update_source', '==', 'official_building' ),
-        ),
-        'desc' => __('Please copy the text in quotes after <strong>ensure that you have carefully understood the risks associated with participating in the test and are willing to assume all consequences at your own risk</strong> (including but not limited to possible data loss) into the options text box <strong> "I agree and am willing to bear all unexpected consequences"</strong>','sakurairo_csf'),
-      ),
-
-      array(
-        'id' => 'iro_update_channel',
-        'type' => 'radio',
-        'title' => __('Theme Update Channel','sakurairo_csf'),
-        'dependency' => array(
-          array( 'channel_validate_value', '==', 'I agree and am willing to bear all unexpected consequences' ),
-          array( 'core_library_basepath', '==', 'true', '', 'true' ),
-          array( 'shared_library_basepath', '==', 'true' ),
-          array( 'iro_update_source', '==', 'official_building' ),
-        ),
-        'desc' => __('You can toggle the update channel here to participate in the testing of the new version','sakurairo_csf'),
+        'id' => 'iro_update_source',
+        'type' => 'select',
+        'title' => __('Theme Update Source', 'sakurairo_csf'),
         'options' => array(
-          'stable' => __('Stable Channel','sakurairo_csf'),
-          'beta' => __('Beta Channel','sakurairo_csf'),
-          'preview' => __('Preview Channel','sakurairo_csf'),
+          'github' => __('Re:Sakurairo GitHub Releases', 'sakurairo_csf'),
+          'off' => __('Disable update checks', 'sakurairo_csf'),
         ),
-        'default' => 'stable'
+        'default' => 'github',
       ),
 
       array(
@@ -4183,14 +4166,13 @@ $prefix = 'iro_options';
 
       array(
         'id' => 'lib_cdn_path',
-        'type' => 'image_select',
-        'title' => __('Public CDN Basepath','sakurairo_csf'),
-        'label' => __('Control the basepath of Frontend Resource.','sakurairo_csf'),
-        'options'     => array(
-          'https://s.nmxc.ltd/sakurairo/@'  => $vision_resource_basepath . 'options/update_source_wafpro.webp',
-          'https://fastly.jsdelivr.net/gh/mirai-mamori/Sakurairo@'  => $vision_resource_basepath . 'options/update_source_jsd.webp',
+        'type' => 'select',
+        'title' => __('Public CDN Basepath', 'sakurairo_csf'),
+        'options' => array(
+          'local' => __('Installed theme files', 'sakurairo_csf'),
+          IRO_PROJECT_CDN_URL => __('Re:Sakurairo main branch via jsDelivr', 'sakurairo_csf'),
         ),
-        'default'     => 'https://s.nmxc.ltd/sakurairo/@'
+        'default' => 'local',
       ),
 
       array(        
@@ -4216,7 +4198,7 @@ $prefix = 'iro_options';
 
       array(
         'type'    => 'content',
-        'content' => __('<img src="https://fuukei-api.nyat.icu/api/contributors" alt="Theme Contributors" width="100%" height="100%" />','sakurairo_csf'),
+        'content' => sprintf('<a href="%s">%s</a>', esc_url(IRO_PROJECT_URL . '/graphs/contributors'), esc_html__('Theme Contributors', 'sakurairo_csf')),
       ),
 
       array(
@@ -4229,14 +4211,6 @@ $prefix = 'iro_options';
         'content' => __('<p>The theme respects your privacy</p>
         <p>However, when you use a service provider pre-populated by the theme to provide relevant services in mainland China, the service provider may collect data about your visitors and compile statistics</p>
         <p>You can reduce the amount of information sent to third parties by localising the theme-related resources, which are pre-configured with options for you to modify</p>','sakurairo_csf'),
-      ),
-
-      array(
-        'id' => 'send_theme_version',
-        'type' => 'switcher',
-        'title' => __('Send Theme Version to Fuukei','sakurairo_csf'),
-        'label' => __('The theme will only send time and version information to Fuukei officials and the data will be cleaned regularly and used only to count version updates.','sakurairo_csf'),
-        'default' => false
       ),
 
       array(
@@ -4260,11 +4234,6 @@ $prefix = 'iro_options';
         'content' => __('<p>Options Framework Relies on the Codestar Open Source <a href="https://github.com/Codestar/codestar-framework">Codestar Framework</a> Project</p>
         <p>Update Function Relies on YahnisElsts Open Source <a href="https://github.com/YahnisElsts/plugin-update-checker">Plugin Update Checker</a> Project</p>
         <p>Visual Editor Related Functions Relies on Themeum Open Source <a href="https://github.com/themeum/kirki">Kirki</a> Project</p>','sakurairo_csf'),
-      ),
-
-      array(
-        'type'    => 'content',
-        'content' => __('<img src="https://img.shields.io/github/v/release/mirai-mamori/Sakurairo.svg?style=flat-square"  alt="Theme latest version" style="border-radius: 3px;" />  <img src="https://img.shields.io/github/release-date/mirai-mamori/Sakurairo?style=flat-square"  alt="Theme latest version release date" style="border-radius: 3px;" />  <img src="https://data.jsdelivr.com/v1/package/gh/mirai-mamori/Sakurairo/badge"  alt="Theme CDN resource access" style="border-radius: 3px;" />','sakurairo_csf'),
       ),
 
     )
