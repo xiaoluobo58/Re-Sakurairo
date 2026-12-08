@@ -62,6 +62,7 @@ require get_template_directory() . '/user/modules/local-music.php';
 require get_template_directory() . '/user/modules/shuoshuo.php';
 require get_template_directory() . '/user/modules/shuoshuo-feed.php';
 require get_template_directory() . '/user/modules/archive-cache.php';
+require get_template_directory() . '/user/modules/bookshelf.php';
 
 function iro_bundled_asset_basepath(bool $local): string
 {
@@ -253,6 +254,11 @@ function i18n_templates_name ($translated_name, $original_name) {
             'zh_CN' => 'Bilibili 追剧模板',
             'zh_TW' => 'Bilibili 追劇模板',
             'ja'    => 'Bilibili フォロービデオテンプレート',
+        ),
+        'Bookshelf Template' => array(
+            'zh_CN' => '书架模板',
+            'zh_TW' => '書架模板',
+            'ja'    => '本棚テンプレート',
         ),
         'Steam Library Template' => array(
             'zh_CN' => 'Steam 库模板',

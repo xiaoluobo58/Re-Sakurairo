@@ -21,6 +21,8 @@
 
 - 启用主题后，可在 WordPress 后台的「仪表盘 → 更新」检查并安装来自 [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases) 的更新，无需安装更新插件。主题设置中可选择正式版（默认）、预览版或关闭检查。
 
+- 书架模板的 NeoDB 同步、豆瓣迁移和发布方法见[书架使用说明](docs/bookshelf.md)。
+
 - 发布时请让 GitHub Release 的标签与 `style.css` 中的 `Version` 一致（标签可以带 `v` 前缀）。预览版请标记为预发布。更新优先使用发布页上的 `Re-Sakurairo*.zip` 主题包，否则使用该标签的源码 ZIP。
 
 - 在确认你遇到的现象确实是一个 Bug 后，请在 [Issues](https://github.com/xiaoluobo58/Re-Sakurairo/issues/new/choose) 提交问题，并为该问题尽可能的描述清楚，
