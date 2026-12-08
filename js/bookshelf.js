@@ -96,12 +96,8 @@
         let cardWidth = 0;
         let dragging = false;
         let suppressClick = false;
-        let wheelAcc = 0;
         let rowTops = [];
         let rowHeights = [];
-        let scrollingTo = null;
-        let scrollAnimRaf = 0;
-        let scrollAnimTimer = 0;
         let snapTimer = 0;
 
         function initDesc(panel) {
@@ -216,123 +212,52 @@
         }
 
         function measureRows() {
-            if (!isVertical || !list) return;
-            if (!listScrolls()) {
-                rowTops = [];
-                rowHeights = [];
-                list.style.paddingBottom = '';
-                return;
-            }
+            if (!listScrolls()) return;
             const padTop = parseFloat(window.getComputedStyle(list).paddingTop) || 0;
             const listTop = list.getBoundingClientRect().top + list.clientTop;
             rowTops = books.map(row => row.getBoundingClientRect().top - listTop + list.scrollTop - padTop);
             rowHeights = books.map(row => row.offsetHeight);
-            const lastH = rowHeights[rowHeights.length - 1] || 0;
-            list.style.paddingBottom = Math.max(padTop, list.clientHeight - lastH - padTop) + 'px';
-        }
-
-        function topIndex() {
-            if (!rowTops.length) return 0;
-            const y = list.scrollTop;
-            let idx = 0;
-            for (let i = 0; i < books.length; i++) {
-                if (rowTops[i] <= y + (rowHeights[i] || 0) / 2) idx = i;
-                else break;
+            if (books.length > 1) {
+                const scrollEnd = Math.ceil(rowTops[books.length - 1]) + list.clientHeight;
+                list.style.setProperty('--shelf-scroll-end', `${scrollEnd}px`);
             }
-            return Math.max(0, Math.min(books.length - 1, idx));
-        }
-
-        function cancelListScroll() {
-            if (scrollAnimRaf) {
-                window.cancelAnimationFrame(scrollAnimRaf);
-                scrollAnimRaf = 0;
-            }
-            if (scrollAnimTimer) {
-                clearTimeout(scrollAnimTimer);
-                scrollAnimTimer = 0;
-            }
-            if (snapTimer) {
-                clearTimeout(snapTimer);
-                snapTimer = 0;
-            }
-            if (scrollingTo !== null) {
-                scrollingTo = null;
-                list.style.scrollSnapType = '';
-            }
-        }
-
-        function animateListScroll(dest, duration = 260, onDone) {
-            cancelListScroll();
-            const start = list.scrollTop;
-            if (reducedMotion.matches || duration <= 0 || Math.abs(start - dest) < 1) {
-                list.style.scrollSnapType = '';
-                list.scrollTop = dest;
-                onDone?.();
-                return;
-            }
-            scrollingTo = dest;
-            list.style.scrollSnapType = 'none';
-            let startTime = null;
-            function finish() {
-                if (scrollAnimRaf) {
-                    window.cancelAnimationFrame(scrollAnimRaf);
-                    scrollAnimRaf = 0;
-                }
-                if (scrollAnimTimer) {
-                    clearTimeout(scrollAnimTimer);
-                    scrollAnimTimer = 0;
-                }
-                if (scrollingTo === null) return;
-                scrollingTo = null;
-                list.scrollTop = dest;
-                list.style.scrollSnapType = '';
-                onDone?.();
-            }
-            function tick(now) {
-                if (scrollingTo === null) return;
-                if (startTime === null) startTime = now;
-                const t = Math.max(0, Math.min(1, (now - startTime) / duration));
-                const eased = 1 - Math.pow(1 - t, 3);
-                list.scrollTop = start + (dest - start) * eased;
-                if (t < 1) {
-                    scrollAnimRaf = window.requestAnimationFrame(tick);
-                } else {
-                    finish();
-                }
-            }
-            scrollAnimTimer = window.setTimeout(finish, duration + 80);
-            scrollAnimRaf = window.requestAnimationFrame(tick);
         }
 
         function onListScroll() {
-            if (!listScrolls() || scrollingTo !== null) return;
-            const idx = topIndex();
-            if (idx !== selected) go(idx, {instant: true});
-            if (snapTimer) clearTimeout(snapTimer);
+            if (!listScrolls()) return;
+            const scrollTop = list.scrollTop;
+            const firstVisible = rowTops.findIndex((top, index) => top + rowHeights[index] > scrollTop + 1);
+            const index = firstVisible < 0 ? books.length - 1 : firstVisible;
+            if (index !== selected) go(index, {instant: true});
+
+            clearTimeout(snapTimer);
             snapTimer = window.setTimeout(() => {
-                snapTimer = 0;
-                if (!listScrolls() || scrollingTo !== null) return;
-                const snapIdx = topIndex();
-                const dest = rowTops[snapIdx] ?? 0;
-                if (Math.abs(list.scrollTop - dest) > 1.5) {
-                    animateListScroll(dest, 160);
-                }
+                const y = list.scrollTop;
+                const nearest = rowTops.reduce((closest, top, i) => (
+                    Math.abs(top - y) < Math.abs(rowTops[closest] - y) ? i : closest
+                ), 0);
+                if (Math.abs(y - rowTops[nearest]) > 1) scrollRowToTop(nearest);
             }, 150);
         }
 
-        function onListUserInput() {
-            cancelListScroll();
+        function cancelListSnap() {
+            clearTimeout(snapTimer);
+        }
+
+        function onListWheel(event) {
+            if (!listScrolls() || books.length < 2 || event.ctrlKey) return;
+            // Keep the theme's page-wide SmoothScroll handler out of this native scroller.
+            event.stopPropagation();
+            cancelListSnap();
+            // Cancel an in-progress alignment before the browser applies the wheel delta.
+            list.scrollTo({top: list.scrollTop, behavior: 'instant'});
         }
 
         function scrollRowToTop(index, smooth = true) {
-            index = Math.max(0, Math.min(books.length - 1, index));
-            if (!listScrolls()) {
-                go(index, {scroll: true});
-                return;
-            }
-            if (!rowTops.length) measureRows();
-            go(index, {instant: !smooth});
-            animateListScroll(rowTops[index] ?? 0, smooth ? 260 : 0);
+            cancelListSnap();
+            const instant = !smooth || reducedMotion.matches;
+            list.scrollTo({top: rowTops[index], behavior: instant ? 'instant' : 'smooth'});
+            if (instant) go(index, {instant: true});
         }
 
         function measureWidth() {
@@ -543,6 +468,9 @@
             let startCurrent = 0;
             let moved = false;
             let samples = [];
+            let wheelAcc = 0;
+            let lastWheelTime = 0;
+            const wheelThreshold = 40;
 
             onDragStart = event => event.preventDefault();
             onPointerDown = event => {
@@ -602,15 +530,20 @@
                 go(next);
             };
             onWheel = event => {
-                const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey;
-                if (!horizontal) return;
+                if (event.defaultPrevented || event.ctrlKey || books.length < 2) return;
+                const {deltaMode, deltaX, deltaY} = event;
+                const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+                if (!delta) return;
                 event.preventDefault();
-                const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-                wheelAcc += delta;
-                if (Math.abs(wheelAcc) >= 40) {
-                    const step = wheelAcc > 0 ? 1 : -1;
+
+                if (event.timeStamp - lastWheelTime > 180 || wheelAcc * delta < 0) wheelAcc = 0;
+                lastWheelTime = event.timeStamp;
+                const unit = deltaMode === WheelEvent.DOM_DELTA_PAGE ? wheelThreshold : deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+                wheelAcc += delta * unit;
+                if (Math.abs(wheelAcc) >= wheelThreshold) {
+                    const next = selected + Math.sign(wheelAcc);
                     wheelAcc = 0;
-                    go(selected + step);
+                    if (next >= 0 && next < books.length) go(next);
                 }
             };
 
@@ -646,12 +579,12 @@
         }
 
         const onBreakpoint = () => {
+            cancelListSnap();
+            fitPanels();
             if (isVertical) {
-                measureRows();
                 if (listScrolls()) scrollRowToTop(selected, false);
                 else go(selected);
             }
-            fitPanels();
         };
 
         const onMotionChange = () => {
@@ -679,10 +612,11 @@
         }
 
         if (isVertical && list) {
+            observer.observe(list);
             list.addEventListener('scroll', onListScroll, {passive: true});
-            list.addEventListener('wheel', onListUserInput, {passive: true});
-            list.addEventListener('touchstart', onListUserInput, {passive: true});
-            list.addEventListener('pointerdown', onListUserInput);
+            list.addEventListener('wheel', onListWheel, {passive: false});
+            list.addEventListener('touchstart', cancelListSnap, {passive: true});
+            list.addEventListener('pointerdown', cancelListSnap);
         }
 
         const focusId = Number(root.dataset.iroFocus || 0);
@@ -706,7 +640,7 @@
 
         dispose = () => {
             clearTimeout(toastTimer);
-            cancelListScroll();
+            cancelListSnap();
             root.classList.remove('is-ready');
             if (rafId) window.cancelAnimationFrame(rafId);
             observer.disconnect();
@@ -716,11 +650,10 @@
             root.removeEventListener('error', onImgError, true);
             if (isVertical && list) {
                 list.removeEventListener('scroll', onListScroll);
-                list.removeEventListener('wheel', onListUserInput);
-                list.removeEventListener('touchstart', onListUserInput);
-                list.removeEventListener('pointerdown', onListUserInput);
-                list.style.paddingBottom = '';
-                list.style.scrollSnapType = '';
+                list.removeEventListener('wheel', onListWheel);
+                list.removeEventListener('touchstart', cancelListSnap);
+                list.removeEventListener('pointerdown', cancelListSnap);
+                list.style.removeProperty('--shelf-scroll-end');
             }
             if (isFlow && list) {
                 list.removeEventListener('dragstart', onDragStart);

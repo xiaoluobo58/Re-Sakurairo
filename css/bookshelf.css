@@ -593,7 +593,7 @@ body.dark .iro-shelf {
     opacity: var(--fade, 1);
 }
 
-.iro-shelf.is-flow .iro-shelf-jacket {
+.iro-shelf.is-flow .iro-shelf-book3d > .iro-shelf-jacket {
     position: absolute;
     inset: 0;
     aspect-ratio: auto;
@@ -603,7 +603,7 @@ body.dark .iro-shelf {
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
 }
 
-.iro-shelf.is-flow .iro-shelf-jacket::before {
+.iro-shelf.is-flow .iro-shelf-book3d > .iro-shelf-jacket::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -1370,15 +1370,24 @@ body.dark .iro-shelf.is-flow .iro-shelf-plank::after {
         max-height: min(72vh, 720px);
         overflow: auto;
         overscroll-behavior: contain;
-        scroll-snap-type: y proximity;
-        scroll-padding-top: 8px;
         scrollbar-width: thin;
         scrollbar-color: var(--shelf-tint-strong) transparent;
     }
 
+    /* Space to align the last book without increasing the list's visible height. */
+    .iro-shelf.is-enhanced[data-layout="vertical"] .iro-shelf-books::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 1px;
+        height: var(--shelf-scroll-end, 0px);
+        pointer-events: none;
+        transition: none;
+    }
+
     .iro-shelf.is-enhanced[data-layout="vertical"] .iro-shelf-book {
-        scroll-snap-align: start;
-        scroll-snap-stop: normal;
+        flex: none;
     }
 
     .iro-shelf.is-enhanced[data-layout="vertical"] .iro-shelf-focus:not([hidden]) {
