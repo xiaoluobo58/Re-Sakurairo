@@ -156,7 +156,14 @@ function book_box(\WP_Post $post): void {
             </p>
             <p role="status" data-iro-cover-status></p>
         </td></tr>
-        <?php foreach (array('author' => __('作者', 'sakurairo'), 'publisher' => __('出版社', 'sakurairo'), 'year' => __('出版年份', 'sakurairo'), 'cover' => __('封面 HTTPS 地址', 'sakurairo')) as $name => $label) : ?>
+        <?php foreach (array(
+            'author' => __('作者', 'sakurairo'),
+            'translator' => __('译者', 'sakurairo'),
+            'publisher' => __('出版社', 'sakurairo'),
+            'year' => __('出版年份', 'sakurairo'),
+            'language' => __('语言', 'sakurairo'),
+            'cover' => __('封面 HTTPS 地址', 'sakurairo'),
+        ) as $name => $label) : ?>
             <tr><th><label for="iro-book-<?php echo esc_attr($name); ?>"><?php echo esc_html($label); ?></label></th><td>
                 <input class="regular-text" id="iro-book-<?php echo esc_attr($name); ?>" name="iro_book_<?php echo esc_attr($name); ?>" value="<?php echo esc_attr($local[$name] ?? ''); ?>" placeholder="<?php echo esc_attr($upstream[$name] ?? ''); ?>">
             </td></tr>
@@ -168,6 +175,28 @@ function book_box(\WP_Post $post): void {
         </td></tr>
         <tr><th><label for="iro-book-description"><?php esc_html_e('简介', 'sakurairo'); ?></label></th><td>
             <textarea id="iro-book-description" class="large-text" rows="4" name="iro_book_description" placeholder="<?php echo esc_attr(wp_trim_words($upstream['description'] ?? '', 25)); ?>"><?php echo esc_textarea($local['description'] ?? ''); ?></textarea>
+        </td></tr>
+        <tr><th><label for="iro-book-status"><?php esc_html_e('阅读状态', 'sakurairo'); ?></label></th><td>
+            <select id="iro-book-status" name="iro_book_status">
+                <option value=""><?php esc_html_e('跟随书单', 'sakurairo'); ?></option>
+                <?php foreach (status_labels() as $value => $label) : ?>
+                    <option value="<?php echo esc_attr($value); ?>" <?php selected($local['status'] ?? '', $value); ?>><?php echo esc_html($label); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </td></tr>
+        <tr><th><label for="iro-book-pages-read"><?php esc_html_e('阅读进度', 'sakurairo'); ?></label></th><td>
+            <label><?php esc_html_e('已读页数', 'sakurairo'); ?> <input type="number" min="0" step="1" class="small-text" id="iro-book-pages-read" name="iro_book_pages_read" value="<?php echo esc_attr($local['pages_read'] ?? ''); ?>"></label>
+            <label><?php esc_html_e('总页数', 'sakurairo'); ?> <input type="number" min="0" step="1" class="small-text" name="iro_book_pages_total" value="<?php echo esc_attr($local['pages_total'] ?? ''); ?>"></label>
+            <label><?php esc_html_e('百分比（%）', 'sakurairo'); ?> <input type="number" min="0" max="100" step="1" class="small-text" name="iro_book_progress" value="<?php echo esc_attr($local['progress'] ?? ''); ?>"></label>
+            <p class="description"><?php esc_html_e('留空时按页数计算。', 'sakurairo'); ?></p>
+        </td></tr>
+        <tr><th><label for="iro-book-finished"><?php esc_html_e('读完日期', 'sakurairo'); ?></label></th><td>
+            <input type="date" id="iro-book-finished" name="iro_book_finished" value="<?php echo esc_attr($local['finished'] ?? ''); ?>">
+            <p class="description"><?php esc_html_e('用于年度统计，留空时使用 NeoDB 标记时间。', 'sakurairo'); ?></p>
+        </td></tr>
+        <tr><th><label for="iro-book-work"><?php esc_html_e('作品分组（多版本）', 'sakurairo'); ?></label></th><td>
+            <input id="iro-book-work" class="regular-text" name="iro_book_work" value="<?php echo esc_attr($local['work'] ?? ''); ?>">
+            <p class="description"><?php esc_html_e('同一作品的不同译本或出版社版本填相同名称，详情页会互相列出。', 'sakurairo'); ?></p>
         </td></tr>
         <tr><th><label for="iro-book-rating"><?php esc_html_e('博主评分', 'sakurairo'); ?></label></th><td>
             <select id="iro-book-rating" name="iro_book_rating">
@@ -221,6 +250,34 @@ function save_book(int $id): void {
         $local['rating'] = min(5, absint(field('iro_book_rating')));
         $local['show_rating'] = field('iro_book_show_rating') === '1';
         $local['articles'] = array_slice(array_values(array_unique(array_filter(array_map('absint', preg_split('/[\s,，]+/u', field('iro_book_articles')))))), 0, 50);
+        $status = field('iro_book_status');
+        if (isset(status_labels()[$status])) {
+            $local['status'] = $status;
+        }
+        $pages_read = absint(field('iro_book_pages_read'));
+        if ($pages_read > 0) {
+            $local['pages_read'] = $pages_read;
+        }
+        $pages_total = absint(field('iro_book_pages_total'));
+        if ($pages_total > 0) {
+            $local['pages_total'] = $pages_total;
+        }
+        $raw_progress = field('iro_book_progress');
+        if ($raw_progress !== '') {
+            $local['progress'] = min(100, absint($raw_progress));
+        }
+        $finished = field('iro_book_finished');
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $finished)) {
+            $local['finished'] = $finished;
+        }
+        $work = field('iro_book_work');
+        $work_hash = work_key($work);
+        if ($work_hash !== '') {
+            $local['work'] = $work;
+            update_post_meta($id, '_iro_shelf_work', wp_slash($work_hash));
+        } else {
+            delete_post_meta($id, '_iro_shelf_work');
+        }
         put_meta($id, 'local', $local);
         update_post_meta($id, '_iro_shelf_featured', field('iro_book_featured') === '1' ? '1' : '');
 
@@ -331,7 +388,8 @@ function save_shelf(int $id): void {
 function page_box(\WP_Post $post): void {
     wp_nonce_field('iro_bookshelf_page', 'iro_bookshelf_nonce');
     $settings = meta($post->ID, 'page');
-    $layouts = array('grid' => __('平铺', 'sakurairo'), 'horizontal' => __('横向立体书架', 'sakurairo'), 'vertical' => __('纵向双栏', 'sakurairo'));
+    $layouts = array('grid' => __('平铺', 'sakurairo'), 'horizontal' => __('立体书架（横向封面流）', 'sakurairo'), 'vertical' => __('双栏浏览（纵向）', 'sakurairo'));
+    $show_stats = !isset($settings['stats']) || !empty($settings['stats']);
     ?>
     <p><?php esc_html_e('页面选用「书架模板」后，这些设置生效。', 'sakurairo'); ?></p>
     <p><label for="iro-shelf-page-list"><?php esc_html_e('默认书单', 'sakurairo'); ?></label><br>
@@ -349,13 +407,18 @@ function page_box(\WP_Post $post): void {
             <?php endforeach; ?>
         </select>
     </p>
+    <p><label><input type="checkbox" name="iro_shelf_page_stats" value="1" <?php checked($show_stats); ?>> <?php esc_html_e('显示年度阅读统计', 'sakurairo'); ?></label></p>
     <?php
 }
 
 function save_page(int $id): void {
     if (can_save($id, 'iro_bookshelf_page') && (get_page_template_slug($id) === TEMPLATE || field('page_template') === TEMPLATE)) {
         $layout = field('iro_shelf_page_layout');
-        put_meta($id, 'page', array('shelf' => absint(field('iro_shelf_page_list')), 'layout' => in_array($layout, LAYOUTS, true) ? $layout : 'grid'));
+        put_meta($id, 'page', array(
+            'shelf' => absint(field('iro_shelf_page_list')),
+            'layout' => in_array($layout, LAYOUTS, true) ? $layout : 'grid',
+            'stats' => field('iro_shelf_page_stats') === '1',
+        ));
     }
 }
 
@@ -388,6 +451,33 @@ function settings_page(): void {
                     <?php if (!defined('IRO_BOOKSHELF_GOOGLE_KEY') && google_key()) : ?><label><input type="checkbox" name="iro_google_forget" value="1"> <?php esc_html_e('清除已保存的密钥', 'sakurairo'); ?></label><?php endif; ?>
                 </td></tr>
             </table>
+            <?php $current = settings(); ?>
+            <h2><?php esc_html_e('书籍信息源', 'sakurairo'); ?></h2>
+            <p class="description"><?php esc_html_e('书单来源决定哪些书在书单里；书籍信息源只负责按 ISBN 补全封面和出版资料，两者可以分开。', 'sakurairo'); ?></p>
+            <table class="form-table" role="presentation">
+                <tr><th><label for="iro-cover-priority"><?php esc_html_e('封面来源优先级', 'sakurairo'); ?></label></th><td>
+                    <select id="iro-cover-priority" name="iro_cover_priority">
+                        <option value="list" <?php selected($current['cover_priority'] ?? 'list', 'list'); ?>><?php esc_html_e('书单来源封面优先', 'sakurairo'); ?></option>
+                        <option value="isbn" <?php selected($current['cover_priority'] ?? 'list', 'isbn'); ?>><?php esc_html_e('ISBN 资料库封面优先（适合来源给商品照）', 'sakurairo'); ?></option>
+                    </select>
+                </td></tr>
+                <tr><th><label for="iro-metadata-priority"><?php esc_html_e('出版资料优先级', 'sakurairo'); ?></label></th><td>
+                    <select id="iro-metadata-priority" name="iro_metadata_priority">
+                        <option value="list" <?php selected($current['metadata_priority'] ?? 'list', 'list'); ?>><?php esc_html_e('书单来源资料优先', 'sakurairo'); ?></option>
+                        <option value="isbn" <?php selected($current['metadata_priority'] ?? 'list', 'isbn'); ?>><?php esc_html_e('ISBN 资料库优先', 'sakurairo'); ?></option>
+                    </select>
+                </td></tr>
+                <tr><th><?php esc_html_e('Open Library', 'sakurairo'); ?></th><td>
+                    <label><input type="checkbox" name="iro_openlibrary" value="1" <?php checked($current['openlibrary'] ?? true); ?>> <?php esc_html_e('启用 Open Library 按 ISBN 补全', 'sakurairo'); ?></label>
+                </td></tr>
+                <tr><th><label for="iro-sync-interval"><?php esc_html_e('自动同步频率', 'sakurairo'); ?></label></th><td>
+                    <select id="iro-sync-interval" name="iro_sync_interval">
+                        <option value="twicedaily" <?php selected($current['interval'] ?? 'daily', 'twicedaily'); ?>><?php esc_html_e('每天两次', 'sakurairo'); ?></option>
+                        <option value="daily" <?php selected($current['interval'] ?? 'daily', 'daily'); ?>><?php esc_html_e('每天', 'sakurairo'); ?></option>
+                        <option value="weekly" <?php selected($current['interval'] ?? 'daily', 'weekly'); ?>><?php esc_html_e('每周', 'sakurairo'); ?></option>
+                    </select>
+                </td></tr>
+            </table>
             <?php submit_button(); ?>
         </form>
         <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=iro_bookshelf_export'), 'iro_bookshelf_export')); ?>"><?php esc_html_e('导出书架 JSON', 'sakurairo'); ?></a></p>
@@ -410,13 +500,22 @@ function save_settings(): void {
         set_notice(__('请检查公开的 HTTPS 实例地址和访问令牌。使用 wp-config.php 令牌时，先确认它与新实例匹配。', 'sakurairo'));
     } else {
         $old = settings();
+        $old_interval = sync_interval();
         $changed = $origin !== neodb_origin();
+        $interval = field('iro_sync_interval');
         $credentials = array(
             'origin' => $origin,
             'token' => field('iro_neodb_forget') ? '' : ($token ?: (!$changed ? ($old['token'] ?? '') : '')),
             'google_key' => field('iro_google_forget') ? '' : (field('iro_google_key') ?: ($old['google_key'] ?? '')),
+            'cover_priority' => field('iro_cover_priority') === 'isbn' ? 'isbn' : 'list',
+            'metadata_priority' => field('iro_metadata_priority') === 'isbn' ? 'isbn' : 'list',
+            'openlibrary' => field('iro_openlibrary') === '1',
+            'interval' => in_array($interval, array('twicedaily', 'daily', 'weekly'), true) ? $interval : 'daily',
         );
         update_option(SETTINGS, $credentials, false);
+        if ($old_interval !== $credentials['interval']) {
+            wp_clear_scheduled_hook(DAILY_JOB);
+        }
         if (neodb_token()) {
             ensure_schedule();
             daily_sync();
@@ -424,6 +523,8 @@ function save_settings(): void {
             wp_unschedule_hook(SYNC_JOB);
             if (!get_option('iro_bookshelf_has_catalog')) {
                 wp_unschedule_hook(DAILY_JOB);
+            } else {
+                ensure_schedule();
             }
         }
         set_notice(__('书架设置已保存。', 'sakurairo'));

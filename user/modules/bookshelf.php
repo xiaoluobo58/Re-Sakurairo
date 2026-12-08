@@ -11,7 +11,26 @@ const BOOK = 'iro_shelf_book';
 const SHELF = 'iro_shelf_list';
 const TEMPLATE = 'user/page-bookshelf.php';
 const LAYOUTS = array('grid', 'horizontal', 'vertical');
-const META_FIELDS = array('author', 'publisher', 'year', 'cover', 'description');
+const META_FIELDS = array('author', 'translator', 'publisher', 'year', 'language', 'cover', 'description');
+const PER_PAGE = 24;
+
+function status_labels(): array {
+    return array(
+        'wishlist' => __('想读', 'sakurairo'),
+        'reading' => __('在读', 'sakurairo'),
+        'read' => __('已读', 'sakurairo'),
+        'dropped' => __('搁置', 'sakurairo'),
+    );
+}
+
+function source_status_map(): array {
+    return array(
+        'wishlist' => 'wishlist',
+        'progress' => 'reading',
+        'complete' => 'read',
+        'dropped' => 'dropped',
+    );
+}
 
 require __DIR__ . '/bookshelf-neodb.php';
 if (is_admin()) {
@@ -168,6 +187,44 @@ function shelf_ratings(int $id): array {
     return array_intersect_key($state['ratings'] ?? array(), array_flip(shelf_ids($id)));
 }
 
+function shelf_dates(int $id): array {
+    $source = meta($id, 'source');
+    $state = meta($id, 'state');
+    if (!empty($state['hidden']) || ($state['source'] ?? '') !== source_id($source)) {
+        return array();
+    }
+    return array_intersect_key($state['dates'] ?? array(), array_flip(shelf_ids($id)));
+}
+
+function shelf_status(array $lists): array {
+    $map = source_status_map();
+    $statuses = array();
+    foreach ($lists as $list) {
+        $list_id = is_object($list) ? (int) $list->ID : (int) $list;
+        $type = meta($list_id, 'source')['type'] ?? '';
+        if (!isset($map[$type])) {
+            continue;
+        }
+        foreach (shelf_ids($list_id) as $book_id) {
+            $statuses[(int) $book_id] = $map[$type];
+        }
+    }
+    return $statuses;
+}
+
+function work_key(string $s): string {
+    $normalized = trim((string) preg_replace('/\s+/u', ' ', $s));
+    return $normalized === '' ? '' : mb_substr(mb_strtolower($normalized, 'UTF-8'), 0, 190, 'UTF-8');
+}
+
+function parse_finished_timestamp(string $date): int {
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        return 0;
+    }
+    $dt = date_create_immutable($date . ' 12:00:00', wp_timezone());
+    return $dt ? $dt->getTimestamp() : 0;
+}
+
 function featured(int $id): bool {
     return (bool) get_post_meta($id, '_iro_shelf_featured', true);
 }
@@ -176,16 +233,22 @@ function book_covers(int $id): array {
     $isbn = get_post_meta($id, '_iro_shelf_isbn', true);
     $library = meta($id, 'openlibrary');
     $google = $isbn && google_key() ? get_transient('iro_shelf_gb_' . $isbn) : false;
-    return array_filter(array(
+    $ol_cover = ($library['isbn'] ?? null) === $isbn ? ($library['cover'] ?? '') : '';
+    $gb_cover = $google['cover'] ?? '';
+    $neodb_cover = meta($id, 'upstream')['cover'] ?? '';
+    $covers = array(
         'media' => get_the_post_thumbnail_url($id, 'medium_large'),
         'local' => meta($id, 'local')['cover'] ?? '',
-        'neodb' => meta($id, 'upstream')['cover'] ?? '',
-        'openlibrary' => ($library['isbn'] ?? null) === $isbn ? ($library['cover'] ?? '') : '',
-        'google' => $google['cover'] ?? '',
-    ));
+    );
+    if ((settings()['cover_priority'] ?? 'list') === 'isbn') {
+        $covers += array('openlibrary' => $ol_cover, 'google' => $gb_cover, 'neodb' => $neodb_cover);
+    } else {
+        $covers += array('neodb' => $neodb_cover, 'openlibrary' => $ol_cover, 'google' => $gb_cover);
+    }
+    return array_filter($covers);
 }
 
-function book_view(int $id, int $source_grade = 0): array {
+function book_view(int $id, int $source_grade = 0, array $context = array()): array {
     $local = meta($id, 'local');
     $upstream = meta($id, 'upstream');
     $isbn = get_post_meta($id, '_iro_shelf_isbn', true);
@@ -193,7 +256,12 @@ function book_view(int $id, int $source_grade = 0): array {
     if (($enrichment['isbn'] ?? null) !== $isbn) {
         $enrichment = array();
     }
-    $data = array_replace($enrichment, $upstream, $local);
+    if ((settings()['metadata_priority'] ?? 'list') === 'isbn') {
+        $enrichment_fields = array_filter(array_intersect_key($enrichment, array_flip(META_FIELDS)), 'strlen');
+        $data = array_replace($upstream, $enrichment_fields, $local);
+    } else {
+        $data = array_replace($enrichment, $upstream, $local);
+    }
     $covers = book_covers($id);
     $choice = meta($id, 'cover_choice');
     $provider = ($choice['isbn'] ?? null) === $isbn ? ($choice['provider'] ?? '') : '';
@@ -213,9 +281,60 @@ function book_view(int $id, int $source_grade = 0): array {
     $local_rating = $local['rating'] ?? 0;
     $rating = $local_rating ? (!empty($local['show_rating']) ? $local_rating : 0) : $source_grade / 2;
 
+    $valid_statuses = status_labels();
+    $local_status = isset($local['status']) && isset($valid_statuses[$local['status']]) ? $local['status'] : '';
+    $ctx_status = isset($context['status']) && isset($valid_statuses[$context['status']]) ? $context['status'] : '';
+    $status = $local_status ?: $ctx_status;
+
+    $pages_read = absint($local['pages_read'] ?? 0);
+    $pages_total = absint($local['pages_total'] ?? 0);
+    if (isset($local['progress']) && $local['progress'] !== '') {
+        $progress = min(100, absint($local['progress']));
+    } elseif ($pages_total > 0) {
+        $progress = min(100, (int) round($pages_read / $pages_total * 100));
+    } else {
+        $progress = null;
+    }
+
+    $finished = !empty($local['finished']) ? parse_finished_timestamp((string) $local['finished']) : 0;
+    if (!$finished && !empty($context['date'])) {
+        $finished = (int) $context['date'];
+    }
+
+    $work_hash = get_post_meta($id, '_iro_shelf_work', true);
+    $editions = array();
+    if (is_string($work_hash) && $work_hash !== '') {
+        $siblings = get_posts(array(
+            'post_type' => BOOK, 'post_status' => 'publish', 'has_password' => false,
+            'fields' => 'ids', 'numberposts' => 9, 'meta_key' => '_iro_shelf_work', 'meta_value' => $work_hash,
+            'orderby' => 'title', 'order' => 'ASC',
+        ));
+        foreach ($siblings as $sibling_id) {
+            $sibling_id = (int) $sibling_id;
+            if ($sibling_id === $id) {
+                continue;
+            }
+            $sibling_data = array_replace(meta($sibling_id, 'upstream'), meta($sibling_id, 'local'));
+            $editions[] = array(
+                'id' => $sibling_id,
+                'title' => get_the_title($sibling_id),
+                'publisher' => $sibling_data['publisher'] ?? '',
+                'year' => $sibling_data['year'] ?? '',
+                'language' => $sibling_data['language'] ?? '',
+            );
+            if (count($editions) >= 8) {
+                break;
+            }
+        }
+    }
+
     return array(
-        'id' => $id, 'title' => get_the_title($id), 'author' => $data['author'] ?? '', 'publisher' => $data['publisher'] ?? '',
-        'year' => $data['year'] ?? '', 'isbn' => $isbn, 'rating' => $rating, 'featured' => featured($id),
+        'id' => $id, 'title' => get_the_title($id), 'author' => $data['author'] ?? '',
+        'translator' => $data['translator'] ?? '', 'publisher' => $data['publisher'] ?? '',
+        'year' => $data['year'] ?? '', 'language' => $data['language'] ?? '', 'isbn' => $isbn,
+        'rating' => $rating, 'featured' => featured($id), 'status' => $status,
+        'progress' => $progress, 'pages_read' => $pages_read, 'pages_total' => $pages_total,
+        'finished' => $finished, 'work' => $local['work'] ?? '', 'editions' => $editions,
         'cover' => $image ?: '', 'cover_source' => $source, 'google' => $google, 'description' => $data['description'] ?? '',
         'url' => $upstream['url'] ?? '', 'openlibrary' => !$image && !$google ? '' : ($enrichment['url'] ?? ''),
         'articles' => $articles,
@@ -226,11 +345,50 @@ function query_text(string $name): string {
     return isset($_GET[$name]) && is_string($_GET[$name]) ? sanitize_text_field(wp_unslash($_GET[$name])) : '';
 }
 
-function book_page(array $ids, int $page): \WP_Query {
-    $ids = array_values(array_unique(array_map('intval', $ids))) ?: array(0);
+function ordered_ids(array $ids): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+    if (!$ids) {
+        return array();
+    }
     $pinned = get_posts(array('post_type' => BOOK, 'post_status' => 'publish', 'has_password' => false, 'fields' => 'ids',
         'post__in' => $ids, 'numberposts' => -1, 'meta_key' => '_iro_shelf_featured', 'meta_value' => '1', 'orderby' => 'post__in'));
+    $ordered = array_merge($pinned, array_diff($ids, $pinned));
+    return array_map('intval', get_posts(array('post_type' => BOOK, 'post_status' => 'publish', 'has_password' => false,
+        'fields' => 'ids', 'post__in' => $ordered, 'orderby' => 'post__in', 'numberposts' => -1)));
+}
+
+function book_page(array $ids, int $page): \WP_Query {
+    $ordered = ordered_ids($ids) ?: array(0);
     return new \WP_Query(array('post_type' => BOOK, 'post_status' => 'publish', 'has_password' => false,
-        'post__in' => array_merge($pinned, array_diff($ids, $pinned)), 'orderby' => 'post__in',
-        'posts_per_page' => 24, 'paged' => $page, 'ignore_sticky_posts' => true));
+        'post__in' => $ordered, 'orderby' => 'post__in',
+        'posts_per_page' => PER_PAGE, 'paged' => $page, 'ignore_sticky_posts' => true));
+}
+
+function reading_years(array $ids, array $status, array $dates): array {
+    if (!$ids) {
+        return array();
+    }
+    $ids = array_values(array_unique(array_map('intval', $ids)));
+    update_meta_cache('post', $ids);
+    $valid_statuses = status_labels();
+    $years = array();
+    foreach ($ids as $id) {
+        $local = meta($id, 'local');
+        $local_status = isset($local['status']) && isset($valid_statuses[$local['status']]) ? $local['status'] : '';
+        $book_status = $local_status ?: ($status[$id] ?? '');
+        if ($book_status !== 'read') {
+            continue;
+        }
+        $ts = !empty($local['finished']) ? parse_finished_timestamp((string) $local['finished']) : 0;
+        if (!$ts && !empty($dates[$id])) {
+            $ts = (int) $dates[$id];
+        }
+        if ($ts <= 0) {
+            continue;
+        }
+        $year = wp_date('Y', $ts);
+        $years[$year] = ($years[$year] ?? 0) + 1;
+    }
+    krsort($years, SORT_NUMERIC);
+    return array_slice($years, 0, 8, true);
 }

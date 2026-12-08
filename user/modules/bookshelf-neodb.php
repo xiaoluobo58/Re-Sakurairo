@@ -55,9 +55,14 @@ function source_types(): array {
     );
 }
 
+function sync_interval(): string {
+    $interval = settings()['interval'] ?? 'daily';
+    return in_array($interval, array('twicedaily', 'daily', 'weekly'), true) ? $interval : 'daily';
+}
+
 function ensure_schedule(): void {
     if ((neodb_token() || get_option('iro_bookshelf_has_catalog')) && !wp_next_scheduled(DAILY_JOB)) {
-        wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', DAILY_JOB);
+        wp_schedule_event(time() + HOUR_IN_SECONDS, sync_interval(), DAILY_JOB);
     }
 }
 
@@ -160,8 +165,10 @@ function neo_book(array $item, string $origin): array {
     return array(
         'identity' => $id ? 'neodb:' . $origin . ':' . $id : '', 'instance' => $origin, 'uuid' => $id,
         'title' => sanitize_text_field($item['title'] ?? $item['display_title'] ?? ''),
-        'author' => names($item['author'] ?? array()), 'publisher' => names($item['publisher'] ?? array()),
+        'author' => names($item['author'] ?? array()), 'translator' => names($item['translator'] ?? array()),
+        'publisher' => names($item['publisher'] ?? array()),
         'year' => preg_match('/^\d{4}/', $date) ? substr($date, 0, 4) : '',
+        'language' => names($item['language'] ?? array()),
         'cover' => neo_url($item['cover_image_url'] ?? '', $origin), 'url' => neo_url($item['url'] ?? '', $origin),
         'description' => sanitize_textarea_field($item['description'] ?? $item['brief'] ?? ''),
         'isbn' => isbn13($item['isbn'] ?? ''),
@@ -219,7 +226,7 @@ function sync_page(int $shelf_id): void {
                 return;
             }
             $job = array('source' => $identifier, 'credential' => $credential, 'started' => time(), 'actor' => $account,
-                'page' => 1, 'rows' => 0, 'ids' => array(), 'omitted' => array(), 'seen' => array(), 'ratings' => array());
+                'page' => 1, 'rows' => 0, 'ids' => array(), 'omitted' => array(), 'seen' => array(), 'ratings' => array(), 'dates' => array());
         }
 
         $endpoint = $type === 'collection' ? $path . '/item/' : $path;
@@ -270,6 +277,12 @@ function sync_page(int $shelf_id): void {
                 if (is_int($grade) && $grade >= 1 && $grade <= 10) {
                     $job['ratings'][$book_id] = $grade;
                 }
+                if ($type === 'complete' && !empty($row['created_time']) && is_string($row['created_time'])) {
+                    $ts = strtotime($row['created_time']);
+                    if ($ts !== false && $ts > 0) {
+                        $job['dates'][$book_id] = $ts;
+                    }
+                }
                 queue_lookup($book_id);
             }
         }
@@ -300,7 +313,7 @@ function sync_page(int $shelf_id): void {
         $current = array_values(array_unique($job['ids']));
         put_meta($shelf_id, 'state', array('source' => $identifier, 'actor' => $job['actor'], 'current' => $current,
             'retained' => array_values(array_diff(array_unique(array_merge($current, $previous)), $job['omitted'])),
-            'ratings' => $job['ratings'] ?? array(), 'updated' => time()));
+            'ratings' => $job['ratings'] ?? array(), 'dates' => $job['dates'] ?? array(), 'updated' => time()));
         sync_notice($shelf_id, '');
         schedule_once(LOOKUP_JOB);
     });
@@ -389,34 +402,39 @@ function lookup_edition(int $id): void {
 }
 
 function refresh_cover_candidates(int $id, string $isbn, bool $try_google, bool $all = false): bool {
-    $bibkey = 'ISBN:' . $isbn;
-    $url = 'https://openlibrary.org/api/books?' . http_build_query(array('bibkeys' => $bibkey, 'jscmd' => 'data', 'format' => 'json'));
-    $result = fetch_json($url, array('User-Agent' => 'Re:Sakurairo/' . IRO_VERSION));
-    $record = is_wp_error($result) ? array() : ($result['data'][$bibkey] ?? array());
-    if (!is_wp_error($result)) {
-        $date = sanitize_text_field($record['publish_date'] ?? '');
-        $has_year = preg_match('/\b\d{4}\b/', $date, $year);
-        $openlibrary = array(
-            'isbn' => $isbn,
-            'author' => names(array_column($record['authors'] ?? array(), 'name')),
-            'publisher' => names(array_column($record['publishers'] ?? array(), 'name')),
-            'year' => $has_year ? $year[0] : '',
-            'cover' => public_url($record['cover']['medium'] ?? $record['cover']['large'] ?? ''),
-            'url' => public_url($record['url'] ?? ''),
-        );
-        put_meta($id, 'openlibrary', $openlibrary);
-    } else {
-        $openlibrary = meta($id, 'openlibrary');
-        if (($openlibrary['isbn'] ?? null) !== $isbn) {
-            $openlibrary = array();
+    $ok = true;
+    $openlibrary = array();
+    if (settings()['openlibrary'] ?? true) {
+        $bibkey = 'ISBN:' . $isbn;
+        $url = 'https://openlibrary.org/api/books?' . http_build_query(array('bibkeys' => $bibkey, 'jscmd' => 'data', 'format' => 'json'));
+        $result = fetch_json($url, array('User-Agent' => 'Re:Sakurairo/' . IRO_VERSION));
+        $ok = !is_wp_error($result);
+        $record = $ok ? ($result['data'][$bibkey] ?? array()) : array();
+        if ($ok) {
+            $date = sanitize_text_field($record['publish_date'] ?? '');
+            $has_year = preg_match('/\b\d{4}\b/', $date, $year);
+            $openlibrary = array(
+                'isbn' => $isbn,
+                'author' => names(array_column($record['authors'] ?? array(), 'name')),
+                'publisher' => names(array_column($record['publishers'] ?? array(), 'name')),
+                'year' => $has_year ? $year[0] : '',
+                'cover' => public_url($record['cover']['medium'] ?? $record['cover']['large'] ?? ''),
+                'url' => public_url($record['url'] ?? ''),
+            );
+            put_meta($id, 'openlibrary', $openlibrary);
+        } else {
+            $openlibrary = meta($id, 'openlibrary');
+            if (($openlibrary['isbn'] ?? null) !== $isbn) {
+                $openlibrary = array();
+            }
+            update_post_meta($id, '_iro_shelf_lookup_due', time() + DAY_IN_SECONDS);
         }
-        update_post_meta($id, '_iro_shelf_lookup_due', time() + DAY_IN_SECONDS);
     }
     if ($try_google && ($all || empty($openlibrary['cover'])) && google_key()) {
         $ttl = get_transient('iro_shelf_gb_' . $isbn) ? HOUR_IN_SECONDS : lookup_google_cover($isbn);
         update_post_meta($id, '_iro_shelf_lookup_due', time() + max(MINUTE_IN_SECONDS, $ttl));
     }
-    return !is_wp_error($result);
+    return $ok;
 }
 
 /** Google Books results are temporary and are never exported with the catalog. */
