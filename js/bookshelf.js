@@ -1,149 +1,257 @@
 (() => {
     'use strict';
 
-    function init() {
+    let mounted;
+    let dispose;
+
+    async function init() {
         const root = document.querySelector('[data-iro-bookshelf]');
-        if (!root || root.classList.contains('is-enhanced')) return;
-        const books = Array.from(root.querySelectorAll('[data-iro-book]'));
+        if (root === mounted) return;
+        dispose?.();
+        dispose = null;
+        mounted = root;
+        const books = Array.from(root?.querySelectorAll('[data-iro-book]') || []);
         if (!books.length) return;
 
-        const track = root.querySelector('[data-iro-books]');
+        const track = root.querySelector('[data-iro-track]');
+        const list = root.querySelector('[data-iro-books]');
         const controls = root.querySelector('[data-iro-controls]');
         const focus = root.querySelector('[data-iro-focus]');
+        const position = root.querySelector('[data-iro-position]');
         const buttons = Array.from(controls.querySelectorAll('[data-iro-step]'));
-        const position = controls.querySelector('[data-iro-position]');
-        const layoutLinks = Array.from(root.querySelectorAll('[data-iro-layout]'));
         const links = books.map(book => book.querySelector('[data-iro-select]'));
-        const desktop = window.matchMedia('(min-width: 720px)');
+        const desktop = matchMedia('(min-width: 720px)');
+        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+        const dialog = root.querySelector('[data-iro-dialog]');
+        if (typeof dialog.showModal !== 'function') return;
+        const body = dialog.querySelector('[data-iro-dialog-body]');
+        const back = dialog.querySelector('[data-iro-dialog-back]');
+        const dialogTitle = dialog.querySelector('[data-iro-dialog-title]');
+        const vertical = root.dataset.layout === 'vertical';
+        const loop = books.length >= 14;
         let selected = 0;
-        let start = null;
-        let swiped = 0;
+        let swiper;
+        let dialogBook;
+        let opener;
+        let readingTrigger;
 
-        function showDetail(book) {
-            const cover = document.createElement('div');
-            cover.className = 'iro-book-cover';
-            cover.setAttribute('aria-hidden', 'true');
-            cover.style.setProperty('--iro-jacket', getComputedStyle(book).getPropertyValue('--iro-jacket'));
-            cover.append(book.querySelector('.iro-book-jacket').cloneNode(true));
-            const image = cover.querySelector('img');
-            if (image) image.loading = 'eager';
-            const details = document.createElement('div');
-            details.append(book.querySelector('.iro-book-label').cloneNode(true));
-            details.append(book.querySelector('[data-iro-description]').cloneNode(true));
-            focus.replaceChildren(cover, details);
+        function bookTitle(book) {
+            return book.querySelector('[data-iro-book-title]').textContent;
+        }
+
+        function updateExcerpt(panel) {
+            const excerpt = panel.querySelector('[data-iro-excerpt]');
+            const more = panel.querySelector('[data-iro-more]');
+            if (!more || !excerpt?.clientHeight) return;
+            const hasArticles = !!more.querySelector('ul');
+            const truncated = excerpt.dataset.truncated === '1' || excerpt.scrollHeight > excerpt.clientHeight + 1;
+            more.hidden = !hasArticles && !truncated;
+            const trigger = more.querySelector('summary');
+            const label = truncated ? trigger.dataset.intro : trigger.dataset.articles;
+            if (trigger.textContent !== label) trigger.textContent = label;
+        }
+
+        function showSummary(book, panel, showTitle = false) {
+            const data = book.querySelector('[data-iro-book-data]').cloneNode(true);
+            panel.replaceChildren();
+            if (showTitle) {
+                const title = book.querySelector('[data-iro-book-title]').cloneNode(true);
+                title.className = 'iro-book-panel-title';
+                title.title = title.textContent;
+                panel.append(title);
+            }
+            if (showTitle && vertical) {
+                const cover = document.createElement('div');
+                cover.className = 'iro-book-panel-cover';
+                cover.setAttribute('aria-hidden', 'true');
+                cover.append(book.querySelector('.iro-book-jacket').cloneNode(true));
+                panel.append(cover);
+            }
+            panel.append(data);
+            updateExcerpt(panel);
+        }
+
+        function openDialog(book, trigger, reading = null) {
+            const alreadyOpen = dialog.open;
+            if (!alreadyOpen) opener = trigger;
+            dialogBook = book;
+            dialogTitle.textContent = bookTitle(book);
+            back.hidden = !(alreadyOpen && reading);
+            if (reading) {
+                readingTrigger = trigger;
+                body.replaceChildren(reading.cloneNode(true));
+            } else {
+                readingTrigger = null;
+                showSummary(book, body);
+            }
+            if (!alreadyOpen) dialog.showModal();
+            dialog.scrollTop = 0;
+            updateExcerpt(body);
+            if (reading && alreadyOpen) back.focus();
+        }
+
+        back.addEventListener('click', () => {
+            const trigger = readingTrigger;
+            openDialog(dialogBook, trigger);
+            body.querySelector('[data-iro-more-trigger]')?.focus();
+        });
+        dialog.addEventListener('close', () => {
+            opener?.focus({preventScroll: true});
+            body.replaceChildren();
+            opener = null;
+            dialogBook = null;
+        });
+
+        function renderSelection(index, moveFocus = false) {
+            selected = index;
+            const visibleNeighbors = desktop.matches ? 3 : 1;
+            books.forEach((book, i) => {
+                const distance = Math.abs(index - i);
+                const outside = swiper && (loop ? Math.min(distance, books.length - distance) : distance) > visibleNeighbors;
+                book.toggleAttribute('data-iro-selected', i === index);
+                book.toggleAttribute('data-iro-outside', Boolean(outside));
+                links[i].tabIndex = outside ? -1 : 0;
+                if (i === index) links[i].setAttribute('aria-current', 'true');
+                else links[i].removeAttribute('aria-current');
+            });
+            if (swiper) {
+                position.textContent = (index + 1) + ' / ' + books.length;
+                buttons[0].setAttribute('aria-disabled', String(!loop && index === 0));
+                buttons[1].setAttribute('aria-disabled', String(!loop && index === books.length - 1));
+            }
+            if (swiper || (vertical && desktop.matches)) {
+                focus.hidden = false;
+                showSummary(books[index], focus, true);
+            }
+            if (vertical && desktop.matches) {
+                const bounds = track.getBoundingClientRect();
+                const item = books[index].getBoundingClientRect();
+                if (item.top < bounds.top) track.scrollTop -= bounds.top - item.top;
+                if (item.bottom > bounds.bottom) track.scrollTop += item.bottom - bounds.bottom;
+            }
+            if (moveFocus) links[index].focus({preventScroll: Boolean(swiper) || desktop.matches});
         }
 
         function select(index, moveFocus = false) {
-            const layout = root.dataset.layout;
-            const horizontal = layout === 'horizontal';
-            const vertical = layout === 'vertical';
-            const wrap = horizontal && books.length >= 7;
-            selected = wrap ? (index + books.length) % books.length : Math.max(0, Math.min(index, books.length - 1));
-
-            books.forEach((book, i) => {
-                let offset = i - selected;
-                if (wrap && Math.abs(offset) > books.length / 2) {
-                    offset -= Math.sign(offset) * books.length;
-                }
-                const distance = Math.abs(offset);
-                const outside = horizontal && distance > 4;
-                const active = i === selected;
-                book.toggleAttribute('data-iro-selected', active);
-                book.toggleAttribute('data-iro-outside', outside);
-                if (outside) book.setAttribute('aria-hidden', 'true');
-                else book.removeAttribute('aria-hidden');
-                book.style.setProperty('--iro-offset', String(offset));
-                book.style.setProperty('--iro-stack', String(10 - Math.min(9, distance)));
-                book.style.setProperty('--iro-tilt', `${-Math.sign(offset) * 42}deg`);
-                book.style.setProperty('--iro-scale', String(Math.max(0.67, 1 - distance * 0.07)));
-                links[i].tabIndex = outside ? -1 : 0;
-                if (active && layout !== 'grid') links[i].setAttribute('aria-current', 'true');
-                else links[i].removeAttribute('aria-current');
-                if (vertical) book.querySelector('[data-iro-details]').open = active;
-            });
-
-            controls.hidden = !horizontal;
-            focus.hidden = layout === 'grid';
-            if (horizontal || vertical) showDetail(books[selected]);
-            position.textContent = `${selected + 1} / ${books.length}`;
-            buttons[0].setAttribute('aria-disabled', String(!wrap && selected === 0));
-            buttons[1].setAttribute('aria-disabled', String(!wrap && selected === books.length - 1));
-            if (vertical && desktop.matches) {
-                const viewport = track.getBoundingClientRect();
-                const item = books[selected].getBoundingClientRect();
-                if (item.top < viewport.top) track.scrollTop -= viewport.top - item.top;
-                if (item.bottom > viewport.bottom) track.scrollTop += item.bottom - viewport.bottom;
+            const wrap = Boolean(swiper) && loop;
+            index = wrap ? (index + books.length) % books.length : Math.min(books.length - 1, Math.max(0, index));
+            if (swiper) {
+                if (wrap) swiper.slideToLoop(index);
+                else swiper.slideTo(index);
+                if (moveFocus) links[index].focus({preventScroll: true});
+            } else {
+                renderSelection(index, moveFocus);
             }
-            if (moveFocus) links[selected].focus({preventScroll: horizontal || desktop.matches});
         }
 
-        function setLayout(link) {
-            const layout = link.dataset.iroLayout;
-            root.dataset.layout = layout;
-            layoutLinks.forEach(item => {
-                if (item === link) item.setAttribute('aria-current', 'true');
-                else item.removeAttribute('aria-current');
-            });
-            for (const filter of root.querySelectorAll('.iro-bookshelf-filters a, .iro-bookshelf-pagination a')) {
-                const url = new URL(filter.href);
-                url.searchParams.set('bookshelf_view', layout);
-                filter.href = url.href;
+        if (root.dataset.iroSwiper) {
+            try {
+                const {default: Swiper} = await import(root.dataset.iroSwiper);
+                if (mounted !== root || !root.isConnected) return;
+                track.classList.add('swiper');
+                list.classList.add('swiper-wrapper');
+                for (const book of books) book.classList.add('swiper-slide');
+                root.classList.add('has-coverflow');
+                swiper = new Swiper(track, {
+                    effect: 'coverflow',
+                    slidesPerView: 'auto',
+                    centeredSlides: true,
+                    spaceBetween: '-14%',
+                    grabCursor: books.length > 1,
+                    allowTouchMove: books.length > 1,
+                    loop,
+                    loopAdditionalSlides: 1,
+                    preventClicks: true,
+                    speed: reducedMotion.matches ? 0 : 340,
+                    longSwipesRatio: 0.36,
+                    coverflowEffect: {
+                        rotate: 53,
+                        depth: 108,
+                        stretch: '18%',
+                        scale: 0.91,
+                        slideShadows: false,
+                        modifier(offset) {
+                            const distance = Math.abs(offset);
+                            const angle = distance <= 1 ? distance : 1 + 0.34 * (1 - Math.exp(1 - distance));
+                            return Math.sign(offset) * angle;
+                        },
+                    },
+                });
+                swiper.on('realIndexChange', () => renderSelection(swiper.realIndex));
+                controls.hidden = books.length < 2;
+            } catch (error) {
+                root.classList.remove('has-coverflow');
+                track.classList.remove('swiper');
+                list.classList.remove('swiper-wrapper');
+                for (const book of books) book.classList.remove('swiper-slide');
+                console.warn('Bookshelf coverflow failed to load', error);
             }
-            window.history.replaceState(window.history.state, '', link.href);
-            select(selected);
         }
 
         root.addEventListener('click', event => {
-            const control = event.target.closest('[data-iro-layout], [data-iro-step], [data-iro-select]');
-            if (!control || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            const trigger = event.target.closest('[data-iro-select], [data-iro-details] > summary, [data-iro-step], [data-iro-more-trigger]');
+            if (!trigger) return;
             event.preventDefault();
-            if (control.hasAttribute('data-iro-layout')) {
-                setLayout(control);
-            } else if (control.hasAttribute('data-iro-step')) {
-                if (control.getAttribute('aria-disabled') !== 'true') select(selected + Number(control.dataset.iroStep));
-            } else if (Date.now() - swiped > 350) {
-                const index = links.indexOf(control);
-                if (root.dataset.layout === 'grid') {
-                    const details = books[index].querySelector('[data-iro-details]');
-                    details.open = !details.open;
-                } else {
-                    select(index);
-                }
+            if (trigger.hasAttribute('data-iro-step')) {
+                if (trigger.getAttribute('aria-disabled') !== 'true') select(selected + Number(trigger.dataset.iroStep));
+                return;
             }
+            if (trigger.hasAttribute('data-iro-more-trigger')) {
+                openDialog(dialogBook || books[selected], trigger, trigger.parentElement.querySelector('[data-iro-reading]'));
+                return;
+            }
+            const book = trigger.closest('[data-iro-book]');
+            if (swiper && !swiper.allowClick) return;
+            if (swiper || (vertical && desktop.matches)) select(books.indexOf(book));
+            else openDialog(book, trigger);
         });
 
         root.addEventListener('keydown', event => {
-            if (!event.target.matches('[data-iro-select], [data-iro-step]')) return;
-            const axis = root.dataset.layout === 'horizontal' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
-            const direction = axis.indexOf(event.key);
-            if (root.dataset.layout === 'grid' || direction === -1) return;
+            if ((!swiper && !vertical) || !event.target.matches('[data-iro-select], [data-iro-step]')) return;
+            const direction = (swiper ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']).indexOf(event.key);
+            if (direction === -1) return;
             event.preventDefault();
             const index = links.indexOf(event.target);
-            select((index < 0 ? selected : index) + (direction ? 1 : -1), true);
+            select((index < 0 ? selected : index) + (direction ? 1 : -1), index >= 0);
         });
 
-        track.addEventListener('pointerdown', event => {
-            start = root.dataset.layout === 'horizontal' && event.pointerType === 'touch' ? [event.clientX, event.clientY] : null;
-        });
-        track.addEventListener('pointercancel', () => { start = null; });
-        track.addEventListener('pointerup', event => {
-            if (!start) return;
-            const dx = event.clientX - start[0];
-            const dy = event.clientY - start[1];
-            start = null;
-            if (Math.abs(dx) < 35 || Math.abs(dx) < Math.abs(dy)) return;
-            swiped = Date.now();
-            select(selected + (dx < 0 ? 1 : -1));
-        });
         root.addEventListener('error', event => {
             if (event.target.matches?.('.iro-book-jacket img')) event.target.remove();
         }, true);
-        for (const image of track.querySelectorAll('.iro-book-jacket img')) {
+        for (const image of list.querySelectorAll('.iro-book-jacket img')) {
             if (image.complete && !image.naturalWidth) image.remove();
         }
 
+        function fitPanels() {
+            if (vertical) focus.hidden = !desktop.matches;
+            if (!focus.hidden) updateExcerpt(focus);
+            if (dialog.open) updateExcerpt(body);
+        }
+
+        function onBreakpoint() {
+            if (swiper || vertical) renderSelection(selected);
+            fitPanels();
+        }
+
+        function onMotionChange() {
+            if (swiper) swiper.params.speed = reducedMotion.matches ? 0 : 340;
+        }
+
+        const observer = new ResizeObserver(fitPanels);
+        observer.observe(root);
+        desktop.addEventListener('change', onBreakpoint);
+        reducedMotion.addEventListener('change', onMotionChange);
+        dispose = () => {
+            observer.disconnect();
+            desktop.removeEventListener('change', onBreakpoint);
+            reducedMotion.removeEventListener('change', onMotionChange);
+            if (swiper) swiper.destroy();
+            if (dialog.open) dialog.close();
+        };
         root.classList.add('is-enhanced');
-        select(selected);
+        if (swiper || vertical) renderSelection(swiper ? swiper.realIndex : selected);
+        fitPanels();
     }
 
     document.addEventListener('pjax:complete', init);

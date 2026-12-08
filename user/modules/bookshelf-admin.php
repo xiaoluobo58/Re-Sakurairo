@@ -16,6 +16,68 @@ add_action('admin_post_iro_bookshelf_settings', __NAMESPACE__ . '\\save_settings
 add_action('admin_post_iro_bookshelf_sync', __NAMESPACE__ . '\\manual_sync');
 add_action('admin_post_iro_bookshelf_export', __NAMESPACE__ . '\\export_library');
 add_action('admin_notices', __NAMESPACE__ . '\\edit_notice');
+add_action('admin_enqueue_scripts', __NAMESPACE__ . '\\cover_editor_assets');
+add_action('wp_ajax_iro_bookshelf_covers', __NAMESPACE__ . '\\find_book_covers');
+
+function cover_editor_assets(): void {
+    $screen = get_current_screen();
+    if (!$screen || $screen->base !== 'post' || $screen->post_type !== BOOK || !current_user_can('manage_options')) {
+        return;
+    }
+    wp_enqueue_media();
+    wp_enqueue_script('iro-bookshelf-cover-editor', get_template_directory_uri() . '/js/bookshelf-cover-editor.js',
+        array('media-editor'), filemtime(get_template_directory() . '/js/bookshelf-cover-editor.js'), true);
+}
+
+function cover_labels(): array {
+    return array(
+        'media' => __('媒体库', 'sakurairo'), 'local' => __('手工封面地址', 'sakurairo'),
+        'neodb' => 'NeoDB', 'openlibrary' => 'Open Library', 'google' => 'Google Books',
+    );
+}
+
+function cover_candidates(int $id): void {
+    $covers = array_intersect_key(book_covers($id), array_flip(array('neodb', 'openlibrary', 'google')));
+    if (!$covers) {
+        echo '<p>' . esc_html__('暂无同版候选封面。', 'sakurairo') . '</p>';
+        return;
+    }
+    $labels = cover_labels();
+    foreach ($covers as $provider => $url) {
+        ?>
+        <button type="button" class="button" data-iro-cover-option="<?php echo esc_attr($provider); ?>" aria-pressed="false"
+            style="display:inline-grid;height:auto;gap:.25rem;margin:.25rem;padding:.35rem;justify-items:center">
+            <img src="<?php echo esc_url($url); ?>" width="70" height="105" style="object-fit:contain" alt="" referrerpolicy="no-referrer">
+            <?php echo esc_html($labels[$provider]); ?>
+        </button>
+        <?php
+    }
+}
+
+function find_book_covers(): void {
+    $id = isset($_POST['book']) ? absint($_POST['book']) : 0;
+    if (!current_user_can('manage_options') || !current_user_can('edit_post', $id) || get_post_type($id) !== BOOK) {
+        wp_send_json_error(null, 403);
+    }
+    check_ajax_referer('iro_bookshelf_covers_' . $id);
+    $isbn = get_post_meta($id, '_iro_shelf_isbn', true);
+    if (!$isbn || isbn13(field('isbn')) !== $isbn) {
+        wp_send_json_error(__('请先保存这本书的 ISBN。', 'sakurairo'), 400);
+    }
+    $result = false;
+    $ran = with_lock(static function () use ($id, $isbn, &$result) {
+        if (get_post_meta($id, '_iro_shelf_isbn', true) !== $isbn) {
+            return;
+        }
+        $result = refresh_cover_candidates($id, $isbn, true, true);
+    });
+    if (!$ran) {
+        wp_send_json_error(__('书库正在同步，请稍后再查。', 'sakurairo'), 409);
+    }
+    ob_start();
+    cover_candidates($id);
+    wp_send_json_success(array('html' => ob_get_clean(), 'message' => $result ? '' : __('暂时无法刷新 Open Library，以下为目前可用的封面。', 'sakurairo')));
+}
 
 function admin_menu(): void {
     add_submenu_page('edit.php?post_type=' . BOOK, __('书架同步', 'sakurairo'), __('同步与导出', 'sakurairo'), 'manage_options', 'iro-bookshelf', __NAMESPACE__ . '\\settings_page');
@@ -58,6 +120,10 @@ function book_box(\WP_Post $post): void {
     $local = meta($id, 'local');
     $upstream = array_replace(meta($id, 'openlibrary'), meta($id, 'upstream'));
     $isbn = get_post_meta($id, '_iro_shelf_isbn', true);
+    $view = book_view($id);
+    $labels = cover_labels();
+    $choice = meta($id, 'cover_choice');
+    $provider = ($choice['isbn'] ?? null) === $isbn ? ($choice['provider'] ?? '') : '';
     $error = get_post_meta($id, '_iro_shelf_lookup_error', true);
     if ($error) {
         echo '<p><strong>' . esc_html($error) . '</strong></p>';
@@ -65,6 +131,31 @@ function book_box(\WP_Post $post): void {
     ?>
     <p><?php esc_html_e('留空时使用来源资料。可使用特色图片或手工封面地址。只有公开书单中的已发布图书会出现在书架页面。', 'sakurairo'); ?></p>
     <table class="form-table" role="presentation">
+        <tr><th><?php esc_html_e('更换封面', 'sakurairo'); ?></th><td data-iro-cover-editor data-book="<?php echo (int) $id; ?>"
+            data-nonce="<?php echo esc_attr(wp_create_nonce('iro_bookshelf_covers_' . $id)); ?>"
+            data-media="<?php echo esc_attr($labels['media']); ?>"
+            data-save="<?php esc_attr_e('更新图书后生效。', 'sakurairo'); ?>"
+            data-error="<?php esc_attr_e('无法查找封面，请稍后再试。', 'sakurairo'); ?>">
+            <div style="display:flex;flex-wrap:wrap;align-items:start;gap:.4rem 1.25rem">
+                <div>
+                    <p><?php esc_html_e('当前封面', 'sakurairo'); ?><?php if ($view['cover_source']) : ?> · <?php echo esc_html($labels[$view['cover_source']]); ?><?php endif; ?></p>
+                    <img data-iro-cover-preview <?php if ($view['cover']) : ?>src="<?php echo esc_url($view['cover']); ?>"<?php else : ?>hidden<?php endif; ?>
+                        alt="" width="85" height="125" style="object-fit:contain" referrerpolicy="no-referrer">
+                </div>
+                <div>
+                    <p><?php esc_html_e('同版候选封面', 'sakurairo'); ?></p>
+                    <div data-iro-cover-candidates><?php cover_candidates($id); ?></div>
+                </div>
+            </div>
+            <input type="hidden" name="iro_cover_provider" value="<?php echo esc_attr($provider); ?>">
+            <input type="hidden" name="iro_cover_attachment" value="">
+            <p>
+                <button type="button" class="button" data-iro-cover-media><?php esc_html_e('从媒体库选择', 'sakurairo'); ?></button>
+                <button type="button" class="button" data-iro-cover-find><?php esc_html_e('按 ISBN 查找封面', 'sakurairo'); ?></button>
+                <button type="button" class="button" data-iro-cover-auto><?php esc_html_e('恢复自动封面', 'sakurairo'); ?></button>
+            </p>
+            <p role="status" data-iro-cover-status></p>
+        </td></tr>
         <?php foreach (array('author' => __('作者', 'sakurairo'), 'publisher' => __('出版社', 'sakurairo'), 'year' => __('出版年份', 'sakurairo'), 'cover' => __('封面 HTTPS 地址', 'sakurairo')) as $name => $label) : ?>
             <tr><th><label for="iro-book-<?php echo esc_attr($name); ?>"><?php echo esc_html($label); ?></label></th><td>
                 <input class="regular-text" id="iro-book-<?php echo esc_attr($name); ?>" name="iro_book_<?php echo esc_attr($name); ?>" value="<?php echo esc_attr($local[$name] ?? ''); ?>" placeholder="<?php echo esc_attr($upstream[$name] ?? ''); ?>">
@@ -139,6 +230,18 @@ function save_book(int $id): void {
             set_notice(__('ISBN 无效或已被另一条图书记录使用，已保留原书号。', 'sakurairo'));
         } else {
             update_post_meta($id, '_iro_shelf_isbn', $isbn);
+            $provider = field('iro_cover_provider');
+            $attachment = absint(field('iro_cover_attachment'));
+            if ($provider === 'media' && $attachment && wp_attachment_is_image($attachment) && current_user_can('read_post', $attachment)) {
+                set_post_thumbnail($id, $attachment);
+            }
+            $covers = book_covers($id);
+            $previous = meta($id, 'cover_choice');
+            if ($provider === 'auto' || isset($covers[$provider]) || ($provider && $previous === array('isbn' => $isbn, 'provider' => $provider))) {
+                put_meta($id, 'cover_choice', array('isbn' => $isbn, 'provider' => $provider));
+            } else {
+                delete_post_meta($id, '_iro_shelf_cover_choice');
+            }
             queue_lookup($id, true);
             schedule_once(LOOKUP_JOB);
         }
@@ -228,6 +331,7 @@ function save_shelf(int $id): void {
 function page_box(\WP_Post $post): void {
     wp_nonce_field('iro_bookshelf_page', 'iro_bookshelf_nonce');
     $settings = meta($post->ID, 'page');
+    $layouts = array('grid' => __('平铺', 'sakurairo'), 'horizontal' => __('横向立体书架', 'sakurairo'), 'vertical' => __('纵向双栏', 'sakurairo'));
     ?>
     <p><?php esc_html_e('页面选用「书架模板」后，这些设置生效。', 'sakurairo'); ?></p>
     <p><label for="iro-shelf-page-list"><?php esc_html_e('默认书单', 'sakurairo'); ?></label><br>
@@ -238,9 +342,9 @@ function page_box(\WP_Post $post): void {
             <?php endforeach; ?>
         </select>
     </p>
-    <p><label for="iro-shelf-page-layout"><?php esc_html_e('默认布局', 'sakurairo'); ?></label><br>
+    <p><label for="iro-shelf-page-layout"><?php esc_html_e('书架布局', 'sakurairo'); ?></label><br>
         <select id="iro-shelf-page-layout" name="iro_shelf_page_layout">
-            <?php foreach (layout_labels() as $value => $label) : ?>
+            <?php foreach ($layouts as $value => $label) : ?>
                 <option value="<?php echo esc_attr($value); ?>" <?php selected($settings['layout'] ?? 'grid', $value); ?>><?php echo esc_html($label); ?></option>
             <?php endforeach; ?>
         </select>
@@ -350,7 +454,8 @@ function export_library(): void {
         $output['books'][] = array('id' => $book->ID, 'title' => $book->post_title, 'visibility' => $book->post_status,
             'isbn' => get_post_meta($book->ID, '_iro_shelf_isbn', true), 'featured' => featured($book->ID),
             'cover_attachment' => get_the_post_thumbnail_url($book->ID, 'full') ?: '',
-            'local' => meta($book->ID, 'local'), 'neodb' => meta($book->ID, 'upstream'), 'openlibrary' => meta($book->ID, 'openlibrary'));
+            'local' => meta($book->ID, 'local'), 'neodb' => meta($book->ID, 'upstream'), 'openlibrary' => meta($book->ID, 'openlibrary'),
+            'cover_choice' => meta($book->ID, 'cover_choice'));
     }
     foreach (shelves(array('publish', 'draft', 'private')) as $shelf) {
         $output['lists'][] = array('title' => $shelf->post_title, 'slug' => $shelf->post_name, 'visibility' => $shelf->post_status,

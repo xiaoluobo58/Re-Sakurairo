@@ -59,10 +59,6 @@ function enqueue_assets(): void {
     wp_enqueue_script('iro-bookshelf', $url . '/js/bookshelf.js', array(), filemtime($dir . '/js/bookshelf.js'), true);
 }
 
-function layout_labels(): array {
-    return array('grid' => __('平铺', 'sakurairo'), 'horizontal' => __('横向立体书架', 'sakurairo'), 'vertical' => __('纵向双栏', 'sakurairo'));
-}
-
 function isbn13($value): string {
     $isbn = strtoupper(preg_replace('/[\s-]+/', '', trim((string) $value, " \r\n\t=\"")));
     if (preg_match('/^\d{9}[\dX]$/D', $isbn)) {
@@ -176,6 +172,19 @@ function featured(int $id): bool {
     return (bool) get_post_meta($id, '_iro_shelf_featured', true);
 }
 
+function book_covers(int $id): array {
+    $isbn = get_post_meta($id, '_iro_shelf_isbn', true);
+    $library = meta($id, 'openlibrary');
+    $google = $isbn && google_key() ? get_transient('iro_shelf_gb_' . $isbn) : false;
+    return array_filter(array(
+        'media' => get_the_post_thumbnail_url($id, 'medium_large'),
+        'local' => meta($id, 'local')['cover'] ?? '',
+        'neodb' => meta($id, 'upstream')['cover'] ?? '',
+        'openlibrary' => ($library['isbn'] ?? null) === $isbn ? ($library['cover'] ?? '') : '',
+        'google' => $google['cover'] ?? '',
+    ));
+}
+
 function book_view(int $id, int $source_grade = 0): array {
     $local = meta($id, 'local');
     $upstream = meta($id, 'upstream');
@@ -185,8 +194,17 @@ function book_view(int $id, int $source_grade = 0): array {
         $enrichment = array();
     }
     $data = array_replace($enrichment, $upstream, $local);
-    $image = get_the_post_thumbnail_url($id, 'medium_large') ?: ($data['cover'] ?? '');
-    $google = !$image && $isbn && google_key() ? get_transient('iro_shelf_gb_' . $isbn) : false;
+    $covers = book_covers($id);
+    $choice = meta($id, 'cover_choice');
+    $provider = ($choice['isbn'] ?? null) === $isbn ? ($choice['provider'] ?? '') : '';
+    if ($provider === 'auto') {
+        unset($covers['media'], $covers['local']);
+    } elseif (isset($covers[$provider])) {
+        $covers = array($provider => $covers[$provider]) + $covers;
+    }
+    $source = key($covers);
+    $image = reset($covers);
+    $google = $source === 'google' ? get_transient('iro_shelf_gb_' . $isbn) : false;
     $article_ids = array_filter(array_map('absint', $local['articles'] ?? array()));
     $articles = $article_ids ? get_posts(array(
         'post_type' => 'post', 'post_status' => 'publish', 'has_password' => false,
@@ -198,7 +216,7 @@ function book_view(int $id, int $source_grade = 0): array {
     return array(
         'id' => $id, 'title' => get_the_title($id), 'author' => $data['author'] ?? '', 'publisher' => $data['publisher'] ?? '',
         'year' => $data['year'] ?? '', 'isbn' => $isbn, 'rating' => $rating, 'featured' => featured($id),
-        'cover' => $image ?: ($google['cover'] ?? ''), 'google' => $google, 'description' => $data['description'] ?? '',
+        'cover' => $image ?: '', 'cover_source' => $source, 'google' => $google, 'description' => $data['description'] ?? '',
         'url' => $upstream['url'] ?? '', 'openlibrary' => !$image && !$google ? '' : ($enrichment['url'] ?? ''),
         'articles' => $articles,
     );

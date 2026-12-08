@@ -372,10 +372,23 @@ function lookup_edition(int $id): void {
     delete_post_meta($id, '_iro_shelf_lookup_error');
     $present = array_replace($upstream, $local);
     $cover = !empty($present['cover']) || has_post_thumbnail($id);
+    $choice = meta($id, 'cover_choice');
+    $preferred = ($choice['isbn'] ?? null) === $isbn ? ($choice['provider'] ?? '') : '';
+    if ($preferred === 'auto') {
+        $cover = !empty($upstream['cover']);
+    }
+    if (in_array($preferred, array('openlibrary', 'google'), true)) {
+        refresh_cover_candidates($id, $isbn, $preferred === 'google', $preferred === 'google');
+        return;
+    }
     if ($cover && !empty($present['author']) && !empty($present['publisher']) && !empty($present['year'])) {
         return;
     }
 
+    refresh_cover_candidates($id, $isbn, !$cover);
+}
+
+function refresh_cover_candidates(int $id, string $isbn, bool $try_google, bool $all = false): bool {
     $bibkey = 'ISBN:' . $isbn;
     $url = 'https://openlibrary.org/api/books?' . http_build_query(array('bibkeys' => $bibkey, 'jscmd' => 'data', 'format' => 'json'));
     $result = fetch_json($url, array('User-Agent' => 'Re:Sakurairo/' . IRO_VERSION));
@@ -394,12 +407,16 @@ function lookup_edition(int $id): void {
         put_meta($id, 'openlibrary', $openlibrary);
     } else {
         $openlibrary = meta($id, 'openlibrary');
+        if (($openlibrary['isbn'] ?? null) !== $isbn) {
+            $openlibrary = array();
+        }
         update_post_meta($id, '_iro_shelf_lookup_due', time() + DAY_IN_SECONDS);
     }
-    if (!$cover && empty($openlibrary['cover']) && google_key()) {
-        $ttl = lookup_google_cover($isbn);
-        update_post_meta($id, '_iro_shelf_lookup_due', time() + max(HOUR_IN_SECONDS, $ttl));
+    if ($try_google && ($all || empty($openlibrary['cover'])) && google_key()) {
+        $ttl = get_transient('iro_shelf_gb_' . $isbn) ? HOUR_IN_SECONDS : lookup_google_cover($isbn);
+        update_post_meta($id, '_iro_shelf_lookup_due', time() + max(MINUTE_IN_SECONDS, $ttl));
     }
+    return !is_wp_error($result);
 }
 
 /** Google Books results are temporary and are never exported with the catalog. */

@@ -6,7 +6,7 @@
 
 use function Sakura\Bookshelf\book_page;
 use function Sakura\Bookshelf\book_view;
-use function Sakura\Bookshelf\layout_labels;
+use const Sakura\Bookshelf\LAYOUTS;
 use function Sakura\Bookshelf\meta;
 use function Sakura\Bookshelf\query_text;
 use function Sakura\Bookshelf\shelves;
@@ -24,9 +24,8 @@ get_header();
                 <?php
                 $page_url = get_permalink();
                 $settings = meta(get_the_ID(), 'page');
-                $layout = query_text('bookshelf_view') ?: ($settings['layout'] ?? 'grid');
-                $labels = layout_labels();
-                $layout = isset($labels[$layout]) ? $layout : 'grid';
+                $layout = $settings['layout'] ?? 'grid';
+                $layout = in_array($layout, LAYOUTS, true) ? $layout : 'grid';
                 $lists = shelves();
                 $requested = query_text('bookshelf');
                 $open_shelf = null;
@@ -48,32 +47,24 @@ get_header();
                     }
                 }
                 $books = book_page($ids, $page_number);
-                $current_url = add_query_arg(array('bookshelf' => $active, 'bookshelf_view' => $layout), $page_url);
+                $current_url = add_query_arg('bookshelf', $active, $page_url);
                 ?>
-                <section class="iro-bookshelf" data-iro-bookshelf data-layout="<?php echo esc_attr($layout); ?>" aria-labelledby="iro-bookshelf-title">
+                <section class="iro-bookshelf" data-iro-bookshelf data-layout="<?php echo esc_attr($layout); ?>"
+                    <?php if ($layout === 'horizontal') : ?>
+                        data-iro-swiper="<?php echo esc_url(get_template_directory_uri() . '/js/vendor/swiper/coverflow-12.2.0.js'); ?>"
+                    <?php endif; ?> aria-labelledby="iro-bookshelf-title">
                     <header class="iro-bookshelf-heading">
                         <h1 id="iro-bookshelf-title"><?php the_title(); ?></h1>
                         <?php if (get_the_content() !== '') : ?><div class="entry-content iro-bookshelf-intro"><?php the_content(); ?></div><?php endif; ?>
                     </header>
 
                     <?php if ($lists) : ?>
-                        <div class="iro-bookshelf-toolbar">
-                            <nav class="iro-bookshelf-filters" aria-label="<?php esc_attr_e('书单', 'sakurairo'); ?>">
-                                <a href="<?php echo esc_url(add_query_arg('bookshelf', 'all', $current_url)); ?>" <?php if (!$unavailable && !$open_shelf) : ?>aria-current="page"<?php endif; ?>><?php esc_html_e('全部书单', 'sakurairo'); ?></a>
-                                <?php foreach ($lists as $list) : ?>
-                                    <a href="<?php echo esc_url(add_query_arg('bookshelf', $list->ID, $current_url)); ?>" <?php if ($open_shelf && $list->ID === $open_shelf->ID) : ?>aria-current="page"<?php endif; ?>><?php echo esc_html($list->post_title); ?></a>
-                                <?php endforeach; ?>
-                            </nav>
-                            <?php if ($books->have_posts()) : ?>
-                                <nav class="iro-bookshelf-layouts" aria-label="<?php esc_attr_e('书架布局', 'sakurairo'); ?>">
-                                    <?php foreach ($labels as $value => $label) : ?>
-                                        <a data-iro-layout="<?php echo esc_attr($value); ?>" data-no-pjax href="<?php echo esc_url(add_query_arg(array('bookshelf_view' => $value, 'bookshelf_page' => $page_number), $current_url)); ?>" aria-label="<?php echo esc_attr($label); ?>" title="<?php echo esc_attr($label); ?>" <?php if ($layout === $value) : ?>aria-current="true"<?php endif; ?>>
-                                            <?php echo esc_html(array('grid' => __('平铺', 'sakurairo'), 'horizontal' => __('横向', 'sakurairo'), 'vertical' => __('双栏', 'sakurairo'))[$value]); ?>
-                                        </a>
-                                    <?php endforeach; ?>
-                                </nav>
-                            <?php endif; ?>
-                        </div>
+                        <nav class="iro-bookshelf-filters" aria-label="<?php esc_attr_e('书单', 'sakurairo'); ?>">
+                            <a href="<?php echo esc_url(add_query_arg('bookshelf', 'all', $page_url)); ?>" <?php if (!$unavailable && !$open_shelf) : ?>aria-current="page"<?php endif; ?>><?php esc_html_e('全部书单', 'sakurairo'); ?></a>
+                            <?php foreach ($lists as $list) : ?>
+                                <a href="<?php echo esc_url(add_query_arg('bookshelf', $list->ID, $page_url)); ?>" <?php if ($open_shelf && $list->ID === $open_shelf->ID) : ?>aria-current="page"<?php endif; ?>><?php echo esc_html($list->post_title); ?></a>
+                            <?php endforeach; ?>
+                        </nav>
                     <?php endif; ?>
 
                     <?php if ($books->have_posts()) : ?>
@@ -83,6 +74,7 @@ get_header();
                             <button type="button" data-iro-step="1" aria-label="<?php esc_attr_e('下一本', 'sakurairo'); ?>"><span aria-hidden="true">›</span></button>
                         </div>
                         <div class="iro-bookshelf-stage">
+                            <div class="iro-bookshelf-track" data-iro-track>
                             <ol class="iro-bookshelf-books" data-iro-books>
                                 <?php foreach ($books->posts as $book_post) : ?>
                                     <?php $book = book_view($book_post->ID, $ratings[$book_post->ID] ?? 0); ?>
@@ -98,35 +90,28 @@ get_header();
                                         <div class="iro-book-label">
                                             <h2 data-iro-book-title><?php echo esc_html($book['title']); ?></h2>
                                             <?php if ($book['author']) : ?><p><?php echo esc_html($book['author']); ?></p><?php endif; ?>
-                                            <?php if ($book['rating']) : ?><p class="iro-book-rating"><?php echo esc_html(sprintf(__('博主评分 %s/5', 'sakurairo'), number_format_i18n($book['rating'], floor($book['rating']) == $book['rating'] ? 0 : 1))); ?></p><?php endif; ?>
                                             <?php if ($book['google']) : ?>
                                                 <a class="iro-book-google" href="<?php echo esc_url($book['google']['url']); ?>" rel="noopener noreferrer" target="_blank"><img src="https://books.google.com/googlebooks/images/poweredby.png" loading="lazy" alt="Powered by Google"> <span>Google Books</span></a>
                                             <?php endif; ?>
                                         </div>
                                         <details class="iro-book-details" id="iro-book-details-<?php echo (int) $book['id']; ?>" data-iro-details>
                                             <summary><?php esc_html_e('详情', 'sakurairo'); ?></summary>
-                                            <div class="iro-book-description" data-iro-description>
-                                                <?php $imprint = array_filter(array($book['publisher'], $book['year'], $book['isbn'] ? 'ISBN ' . $book['isbn'] : '')); ?>
-                                                <?php if ($imprint) : ?><p><?php echo esc_html(implode(' · ', $imprint)); ?></p><?php endif; ?>
-                                                <?php if ($book['description']) : ?><p><?php echo nl2br(esc_html($book['description'])); ?></p><?php endif; ?>
-                                                <?php if ($book['articles']) : ?>
-                                                    <ul aria-label="<?php esc_attr_e('相关文章', 'sakurairo'); ?>">
-                                                        <?php foreach ($book['articles'] as $article) : ?>
-                                                            <li><a href="<?php echo esc_url(get_permalink($article)); ?>"><?php echo esc_html(get_the_title($article)); ?></a></li>
-                                                        <?php endforeach; ?>
-                                                    </ul>
-                                                <?php endif; ?>
-                                                <div class="iro-book-sources">
-                                                    <?php if ($book['url']) : ?><a href="<?php echo esc_url($book['url']); ?>" rel="noopener noreferrer" target="_blank">NeoDB</a><?php endif; ?>
-                                                    <?php if ($book['openlibrary']) : ?><a href="<?php echo esc_url($book['openlibrary']); ?>" rel="noopener noreferrer" target="_blank">Open Library</a><?php endif; ?>
-                                                </div>
-                                            </div>
+                                            <?php get_template_part('user/bookshelf-details', null, $book); ?>
                                         </details>
                                     </li>
                                 <?php endforeach; ?>
                             </ol>
+                            </div>
                             <div class="iro-bookshelf-focus" data-iro-focus hidden></div>
                         </div>
+                        <dialog class="iro-bookshelf-dialog" data-iro-dialog aria-labelledby="iro-bookshelf-dialog-title">
+                            <div class="iro-bookshelf-dialog-bar">
+                                <button type="button" data-iro-dialog-back hidden><?php esc_html_e('返回详情', 'sakurairo'); ?></button>
+                                <h2 id="iro-bookshelf-dialog-title" data-iro-dialog-title></h2>
+                                <form method="dialog" data-no-pjax><button type="submit" autofocus><?php esc_html_e('关闭', 'sakurairo'); ?></button></form>
+                            </div>
+                            <div data-iro-dialog-body></div>
+                        </dialog>
                     <?php else : ?>
                         <p class="iro-bookshelf-empty"><?php echo esc_html($unavailable ? __('这份书单暂不可浏览。', 'sakurairo') : __('这里暂时没有图书。', 'sakurairo')); ?></p>
                     <?php endif; ?>
@@ -136,9 +121,13 @@ get_header();
                             <?php if ($page_number > $books->max_num_pages) : ?>
                                 <a href="<?php echo esc_url($current_url); ?>"><?php esc_html_e('返回首页', 'sakurairo'); ?></a>
                             <?php else :
-                                echo paginate_links(array('base' => str_replace('987654321', '%#%', esc_url(add_query_arg('bookshelf_page', '987654321', $current_url))),
+                                // Keep old layout parameters out of the links generated from the current request.
+                                $without_layout = static fn($url) => remove_query_arg('bookshelf_view', $url);
+                                add_filter('paginate_links', $without_layout);
+                                echo paginate_links(array('base' => str_replace('987654321', '%#%', add_query_arg('bookshelf_page', '987654321', $current_url)),
                                     'format' => '', 'current' => $page_number, 'total' => $books->max_num_pages,
                                     'prev_text' => __('上一页', 'sakurairo'), 'next_text' => __('下一页', 'sakurairo')));
+                                remove_filter('paginate_links', $without_layout);
                             endif; ?>
                         </nav>
                     <?php endif; ?>
