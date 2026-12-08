@@ -1,6 +1,6 @@
 **简体中文** | [繁體中文](README_tw.md) | [English](README_en.md) | [日本語](README_ja.md)
 
-<h1 align="left">Re: Sakurairo 从零开始的Sakura主题</h1>
+<h1 align="left">Re: Sakurairo ——— 从零开始的Sakura主题</h1>
 
 
 > Sakurairo 主题的社区维护重构版
