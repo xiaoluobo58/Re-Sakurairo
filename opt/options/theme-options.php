@@ -2540,6 +2540,18 @@ $project_support_link = sprintf(
   ) );
 
   Sakurairo_CSF::createSection( $prefix, array(
+    'parent' => 'page',
+    'title' => __('书架设置', 'sakurairo'),
+    'icon' => 'fa fa-book',
+    'fields' => array(
+      array(
+        'type' => 'content',
+        'content' => '<iframe title="' . esc_attr__('书架设置', 'sakurairo') . '" src="' . esc_url(admin_url('admin.php?page=iro-bookshelf&iframe=1')) . '" style="width:100%;height:1100px;border:0"></iframe>',
+      ),
+    ),
+  ) );
+
+  Sakurairo_CSF::createSection( $prefix, array(
     'parent' => 'page', 
     'title' => __('Common Options','sakurairo_csf'),
     'icon' => 'fa fa-compass',

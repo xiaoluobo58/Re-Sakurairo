@@ -8,6 +8,7 @@ if (!defined('ABSPATH')) {
 }
 
 add_action('admin_menu', __NAMESPACE__ . '\\admin_menu');
+add_action('admin_head', __NAMESPACE__ . '\\settings_frame_styles');
 add_action('add_meta_boxes', __NAMESPACE__ . '\\boxes');
 add_action('save_post_' . BOOK, __NAMESPACE__ . '\\save_book');
 add_action('save_post_' . SHELF, __NAMESPACE__ . '\\save_shelf');
@@ -80,7 +81,13 @@ function find_book_covers(): void {
 }
 
 function admin_menu(): void {
-    add_submenu_page('edit.php?post_type=' . BOOK, __('书架同步', 'sakurairo'), __('同步与导出', 'sakurairo'), 'manage_options', 'iro-bookshelf', __NAMESPACE__ . '\\settings_page');
+    add_submenu_page(null, __('书架设置', 'sakurairo'), __('书架设置', 'sakurairo'), 'manage_options', 'iro-bookshelf', __NAMESPACE__ . '\\settings_page');
+}
+
+function settings_frame_styles(): void {
+    if (isset($_GET['page'], $_GET['iframe']) && $_GET['page'] === 'iro-bookshelf' && $_GET['iframe'] === '1') {
+        echo '<style>#adminmenumain,#wpadminbar,#wpfooter{display:none}html.wp-toolbar{padding-top:0}#wpcontent,#wpfooter{margin-left:0}#wpcontent{padding-left:0}.wrap{margin:0 20px 20px 0}</style>';
+    }
 }
 
 function boxes(): void {
@@ -388,7 +395,6 @@ function save_shelf(int $id): void {
 function page_box(\WP_Post $post): void {
     wp_nonce_field('iro_bookshelf_page', 'iro_bookshelf_nonce');
     $settings = meta($post->ID, 'page');
-    $layouts = array('grid' => __('平铺', 'sakurairo'), 'horizontal' => __('立体书架（横向封面流）', 'sakurairo'), 'vertical' => __('双栏浏览（纵向）', 'sakurairo'));
     $show_stats = !isset($settings['stats']) || !empty($settings['stats']);
     ?>
     <p><?php esc_html_e('页面选用「书架模板」后，这些设置生效。', 'sakurairo'); ?></p>
@@ -400,23 +406,16 @@ function page_box(\WP_Post $post): void {
             <?php endforeach; ?>
         </select>
     </p>
-    <p><label for="iro-shelf-page-layout"><?php esc_html_e('书架布局', 'sakurairo'); ?></label><br>
-        <select id="iro-shelf-page-layout" name="iro_shelf_page_layout">
-            <?php foreach ($layouts as $value => $label) : ?>
-                <option value="<?php echo esc_attr($value); ?>" <?php selected($settings['layout'] ?? 'grid', $value); ?>><?php echo esc_html($label); ?></option>
-            <?php endforeach; ?>
-        </select>
-    </p>
     <p><label><input type="checkbox" name="iro_shelf_page_stats" value="1" <?php checked($show_stats); ?>> <?php esc_html_e('显示年度阅读统计', 'sakurairo'); ?></label></p>
     <?php
 }
 
 function save_page(int $id): void {
     if (can_save($id, 'iro_bookshelf_page') && (get_page_template_slug($id) === TEMPLATE || field('page_template') === TEMPLATE)) {
-        $layout = field('iro_shelf_page_layout');
+        $existing = meta($id, 'page');
         put_meta($id, 'page', array(
             'shelf' => absint(field('iro_shelf_page_list')),
-            'layout' => in_array($layout, LAYOUTS, true) ? $layout : 'grid',
+            'layout' => $existing['layout'] ?? 'grid',
             'stats' => field('iro_shelf_page_stats') === '1',
         ));
     }
@@ -428,7 +427,7 @@ function settings_page(): void {
     }
     ?>
     <div class="wrap">
-        <h1><?php esc_html_e('书架同步与导出', 'sakurairo'); ?></h1>
+        <h1><?php esc_html_e('书架设置', 'sakurairo'); ?></h1>
         <p><?php esc_html_e('首版通过 NeoDB 自动同步。豆瓣的接口和访问限制使主题无法直接自动导入豆瓣书单。建议先导出自己的豆瓣读书记录，迁移到开源的 NeoDB 后再连接主题。', 'sakurairo'); ?>
             <a href="https://about.neodb.social/doc/howto/#导入旧数据" target="_blank" rel="noopener noreferrer"><?php esc_html_e('NeoDB 迁移指南', 'sakurairo'); ?></a>
         </p>
@@ -437,6 +436,13 @@ function settings_page(): void {
             <input type="hidden" name="action" value="iro_bookshelf_settings">
             <?php wp_nonce_field('iro_bookshelf_settings'); ?>
             <table class="form-table" role="presentation">
+                <tr><th><label for="iro-bookshelf-layout"><?php esc_html_e('书架布局', 'sakurairo'); ?></label></th><td>
+                    <select id="iro-bookshelf-layout" name="iro_bookshelf_layout">
+                        <option value="grid" <?php selected(settings()['layout'] ?? '', 'grid'); ?>><?php esc_html_e('平铺', 'sakurairo'); ?></option>
+                        <option value="horizontal" <?php selected(settings()['layout'] ?? '', 'horizontal'); ?>><?php esc_html_e('立体书架（横向封面流）', 'sakurairo'); ?></option>
+                        <option value="vertical" <?php selected(settings()['layout'] ?? '', 'vertical'); ?>><?php esc_html_e('双栏浏览（纵向）', 'sakurairo'); ?></option>
+                    </select>
+                </td></tr>
                 <tr><th><label for="iro-neodb-origin"><?php esc_html_e('NeoDB 实例', 'sakurairo'); ?></label></th><td>
                     <input type="url" required class="regular-text" id="iro-neodb-origin" name="iro_neodb_origin" value="<?php echo esc_attr(neodb_origin()); ?>" placeholder="https://neodb.social">
                 </td></tr>
@@ -503,7 +509,9 @@ function save_settings(): void {
         $old_interval = sync_interval();
         $changed = $origin !== neodb_origin();
         $interval = field('iro_sync_interval');
+        $layout = field('iro_bookshelf_layout');
         $credentials = array(
+            'layout' => in_array($layout, LAYOUTS, true) ? $layout : 'grid',
             'origin' => $origin,
             'token' => field('iro_neodb_forget') ? '' : ($token ?: (!$changed ? ($old['token'] ?? '') : '')),
             'google_key' => field('iro_google_forget') ? '' : (field('iro_google_key') ?: ($old['google_key'] ?? '')),
@@ -529,7 +537,7 @@ function save_settings(): void {
         }
         set_notice(__('书架设置已保存。', 'sakurairo'));
     }
-    wp_safe_redirect(admin_url('edit.php?post_type=' . BOOK . '&page=iro-bookshelf'));
+    wp_safe_redirect(admin_url('admin.php?page=iro-bookshelf&iframe=1'));
     exit;
 }
 

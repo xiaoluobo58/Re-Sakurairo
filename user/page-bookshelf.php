@@ -29,7 +29,7 @@ get_header();
                 <?php
                 $page_url = get_permalink();
                 $settings = meta(get_the_ID(), 'page');
-                $layout = $settings['layout'] ?? 'grid';
+                $layout = \Sakura\Bookshelf\settings()['layout'] ?? ($settings['layout'] ?? 'grid');
                 $layout = in_array($layout, LAYOUTS, true) ? $layout : 'grid';
                 $lists = shelves();
                 $requested = query_text('bookshelf');
