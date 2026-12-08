@@ -24,6 +24,10 @@ msgstr ""
 msgid "Error while saving the changes."
 msgstr ""
 
+#: classes/setup.class.php:593
+msgid "The save could not be confirmed. Submit the settings page to retry?"
+msgstr ""
+
 #: classes/admin-options.class.php:229
 msgid "Settings successfully imported."
 msgstr ""

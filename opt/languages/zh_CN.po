@@ -24,6 +24,10 @@ msgstr ""
 msgid "Error while saving the changes."
 msgstr "保存时发生错误。"
 
+#: classes/setup.class.php:593
+msgid "The save could not be confirmed. Submit the settings page to retry?"
+msgstr "无法确认设置是否已保存。要通过提交设置页面重试吗？"
+
 #: classes/admin-options.class.php:229
 msgid "Settings successfully imported."
 msgstr "设置导入成功。"

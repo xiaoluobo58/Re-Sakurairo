@@ -580,7 +580,7 @@ if ( ! class_exists( 'Sakurairo_CSF' ) ) {
 
       // Main scripts
       wp_enqueue_script( 'csf-plugins', self::include_plugin_url( 'assets/js/plugins'. $min .'.js' ), array(), self::$version, true );
-      wp_enqueue_script( 'sakurairo_csf', self::include_plugin_url( 'assets/js/main'. $min .'.js' ), array( 'csf-plugins' ), self::$version, true );
+      wp_enqueue_script( 'sakurairo_csf', self::include_plugin_url( 'assets/js/main'. $min .'.js' ), array( 'csf-plugins', 'wp-util' ), self::$version . '.1', true );
 
       // Main variables
       wp_localize_script( 'sakurairo_csf', 'csf_vars', array(
@@ -590,6 +590,7 @@ if ( ! class_exists( 'Sakurairo_CSF' ) ) {
           'typing_text'     => esc_html__( 'Please enter %s or more characters', 'sakurairo_csf' ),
           'searching_text'  => esc_html__( 'Searching...', 'sakurairo_csf' ),
           'no_results_text' => esc_html__( 'No results found.', 'sakurairo_csf' ),
+          'save_retry'      => __( 'The save could not be confirmed. Submit the settings page to retry?', 'sakurairo_csf' ),
         ),
       ) );
 

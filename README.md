@@ -4,6 +4,7 @@
 
 <h1 align="left">Re: Sakurairo 从零开始的Sakura主题</h1>
 
+
 > Sakurairo 主题的社区维护重构版
 
 [![GitHub release](https://img.shields.io/github/v/release/xiaoluobo58/Re-Sakurairo.svg?style=for-the-badge&logo=appveyor)](https://github.com/xiaoluobo58/Re-Sakurairo/releases)

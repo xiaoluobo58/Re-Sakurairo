@@ -205,7 +205,15 @@ if ( ! class_exists( 'CSF_Options' ) ) {
 
       // XSS ok.
       // No worries, This "POST" requests is sanitizing in the below foreach. see #L337 - #L341
-      $response  = ( $ajax && ! empty( $_POST['data'] ) ) ? json_decode( wp_unslash( trim( $_POST['data'] ) ), true ) : $_POST;
+      $payload = ( $ajax ) ? ( $_POST['data'] ?? null ) : ( $_POST['csf_options_data'] ?? null );
+      $serialized = $ajax || $payload !== null;
+      $response = $_POST;
+      if ( $serialized ) {
+        $response = is_string( $payload ) ? json_decode( wp_unslash( $payload ), true ) : null;
+        if ( ! is_array( $response ) ) {
+          return false;
+        }
+      }
 
       // Set variables.
       $data      = array();
@@ -219,7 +227,7 @@ if ( ! class_exists( 'CSF_Options' ) ) {
         $importing  = false;
         $section_id = ( ! empty( $transient['section'] ) ) ? $transient['section'] : '';
 
-        if ( ! $ajax && ! empty( $response[ 'csf_import_data' ] ) ) {
+        if ( ! $serialized && ! empty( $response[ 'csf_import_data' ] ) ) {
 
           // XSS ok.
           // No worries, This "POST" requests is sanitizing in the below foreach. see #L337 - #L341
@@ -266,8 +274,8 @@ if ( ! class_exists( 'CSF_Options' ) ) {
               $field_id    = $field['id'];
               $field_value = isset( $options[$field_id] ) ? $options[$field_id] : '';
 
-              // Ajax and Importing doing wp_unslash already.
-              if ( ! $ajax && ! $importing ) {
+              // The serialized payload and imports have already been unslashed.
+              if ( ! $serialized && ! $importing ) {
                 $field_value = wp_unslash( $field_value );
               }
 
@@ -440,7 +448,7 @@ if ( ! class_exists( 'CSF_Options' ) ) {
 
     public function error_check( $sections, $err = '' ) {
 
-      if ( ! $this->args['ajax_save'] ) {
+      if ( ! empty( $this->errors ) ) {
 
         if ( ! empty( $sections['fields'] ) ) {
           foreach ( $sections['fields'] as $field ) {
