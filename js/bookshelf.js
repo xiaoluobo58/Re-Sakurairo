@@ -99,6 +99,7 @@
         let rowTops = [];
         let rowHeights = [];
         let snapTimer = 0;
+        let listAlignFrame = 0;
 
         function initDesc(panel) {
             const desc = panel.querySelector('[data-iro-desc]');
@@ -223,13 +224,16 @@
             }
         }
 
-        function onListScroll() {
-            if (!listScrolls()) return;
+        function syncListFocus() {
             const scrollTop = list.scrollTop;
             const firstVisible = rowTops.findIndex((top, index) => top + rowHeights[index] > scrollTop + 1);
             const index = firstVisible < 0 ? books.length - 1 : firstVisible;
             if (index !== selected) go(index, {instant: true});
+        }
 
+        function onListScroll() {
+            if (!listScrolls() || listAlignFrame) return;
+            syncListFocus();
             clearTimeout(snapTimer);
             snapTimer = window.setTimeout(() => {
                 const y = list.scrollTop;
@@ -240,24 +244,39 @@
             }, 150);
         }
 
-        function cancelListSnap() {
+        function cancelListAlignment() {
             clearTimeout(snapTimer);
+            window.cancelAnimationFrame(listAlignFrame);
+            listAlignFrame = 0;
         }
 
         function onListWheel(event) {
             if (!listScrolls() || books.length < 2 || event.ctrlKey) return;
             // Keep the theme's page-wide SmoothScroll handler out of this native scroller.
             event.stopPropagation();
-            cancelListSnap();
-            // Cancel an in-progress alignment before the browser applies the wheel delta.
-            list.scrollTo({top: list.scrollTop, behavior: 'instant'});
+            cancelListAlignment();
         }
 
         function scrollRowToTop(index, smooth = true) {
-            cancelListSnap();
-            const instant = !smooth || reducedMotion.matches;
-            list.scrollTo({top: rowTops[index], behavior: instant ? 'instant' : 'smooth'});
-            if (instant) go(index, {instant: true});
+            cancelListAlignment();
+            const start = list.scrollTop;
+            const distance = rowTops[index] - start;
+            if (!smooth || reducedMotion.matches || Math.abs(distance) <= 1) {
+                list.scrollTop = rowTops[index];
+                if (!smooth || index !== selected) go(index, {instant: true});
+                return;
+            }
+
+            const startTime = performance.now();
+            const duration = Math.min(260, 140 + Math.abs(distance) / 2);
+            // Animation frames let a wheel or touch gesture cancel alignment before native scrolling.
+            function align(now) {
+                const progress = reducedMotion.matches ? 1 : Math.max(0, Math.min(1, (now - startTime) / duration));
+                list.scrollTop = start + distance * (1 - (1 - progress) ** 3);
+                syncListFocus();
+                listAlignFrame = progress < 1 ? window.requestAnimationFrame(align) : 0;
+            }
+            listAlignFrame = window.requestAnimationFrame(align);
         }
 
         function measureWidth() {
@@ -579,7 +598,7 @@
         }
 
         const onBreakpoint = () => {
-            cancelListSnap();
+            cancelListAlignment();
             fitPanels();
             if (isVertical) {
                 if (listScrolls()) scrollRowToTop(selected, false);
@@ -615,8 +634,8 @@
             observer.observe(list);
             list.addEventListener('scroll', onListScroll, {passive: true});
             list.addEventListener('wheel', onListWheel, {passive: false});
-            list.addEventListener('touchstart', cancelListSnap, {passive: true});
-            list.addEventListener('pointerdown', cancelListSnap);
+            list.addEventListener('touchstart', cancelListAlignment, {passive: true});
+            list.addEventListener('pointerdown', cancelListAlignment);
         }
 
         const focusId = Number(root.dataset.iroFocus || 0);
@@ -640,7 +659,7 @@
 
         dispose = () => {
             clearTimeout(toastTimer);
-            cancelListSnap();
+            cancelListAlignment();
             root.classList.remove('is-ready');
             if (rafId) window.cancelAnimationFrame(rafId);
             observer.disconnect();
@@ -651,8 +670,8 @@
             if (isVertical && list) {
                 list.removeEventListener('scroll', onListScroll);
                 list.removeEventListener('wheel', onListWheel);
-                list.removeEventListener('touchstart', cancelListSnap);
-                list.removeEventListener('pointerdown', cancelListSnap);
+                list.removeEventListener('touchstart', cancelListAlignment);
+                list.removeEventListener('pointerdown', cancelListAlignment);
                 list.style.removeProperty('--shelf-scroll-end');
             }
             if (isFlow && list) {
