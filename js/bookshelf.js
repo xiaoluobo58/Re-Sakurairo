@@ -78,6 +78,7 @@
         const isFlow = layout === 'horizontal';
         const isVertical = layout === 'vertical';
         const isGrid = !isFlow && !isVertical;
+        const listScrolls = () => isVertical && desktop.matches;
 
         let pool = [];
         try {
@@ -96,6 +97,12 @@
         let dragging = false;
         let suppressClick = false;
         let wheelAcc = 0;
+        let rowTops = [];
+        let rowHeights = [];
+        let scrollingTo = null;
+        let scrollAnimRaf = 0;
+        let scrollAnimTimer = 0;
+        let snapTimer = 0;
 
         function initDesc(panel) {
             const desc = panel.querySelector('[data-iro-desc]');
@@ -140,9 +147,10 @@
             opener = null;
         });
 
-        function swapPanel(renderFn) {
+        function swapPanel(renderFn, instant = false) {
             if (!focus) return;
-            if (!root.classList.contains('is-ready')) {
+            if (instant || !root.classList.contains('is-ready')) {
+                focus.classList.remove('is-swapping');
                 renderFn();
                 return;
             }
@@ -186,7 +194,7 @@
             });
         }
 
-        function renderVerticalFocus(book) {
+        function renderVerticalFocus(book, instant = false) {
             if (!focus || !book) return;
             if (!desktop.matches) {
                 focus.hidden = true;
@@ -204,7 +212,127 @@
                     focus.prepend(backdrop);
                 }
                 initDesc(focus);
-            });
+            }, instant);
+        }
+
+        function measureRows() {
+            if (!isVertical || !list) return;
+            if (!listScrolls()) {
+                rowTops = [];
+                rowHeights = [];
+                list.style.paddingBottom = '';
+                return;
+            }
+            const padTop = parseFloat(window.getComputedStyle(list).paddingTop) || 0;
+            const listTop = list.getBoundingClientRect().top + list.clientTop;
+            rowTops = books.map(row => row.getBoundingClientRect().top - listTop + list.scrollTop - padTop);
+            rowHeights = books.map(row => row.offsetHeight);
+            const lastH = rowHeights[rowHeights.length - 1] || 0;
+            list.style.paddingBottom = Math.max(padTop, list.clientHeight - lastH - padTop) + 'px';
+        }
+
+        function topIndex() {
+            if (!rowTops.length) return 0;
+            const y = list.scrollTop;
+            let idx = 0;
+            for (let i = 0; i < books.length; i++) {
+                if (rowTops[i] <= y + (rowHeights[i] || 0) / 2) idx = i;
+                else break;
+            }
+            return Math.max(0, Math.min(books.length - 1, idx));
+        }
+
+        function cancelListScroll() {
+            if (scrollAnimRaf) {
+                window.cancelAnimationFrame(scrollAnimRaf);
+                scrollAnimRaf = 0;
+            }
+            if (scrollAnimTimer) {
+                clearTimeout(scrollAnimTimer);
+                scrollAnimTimer = 0;
+            }
+            if (snapTimer) {
+                clearTimeout(snapTimer);
+                snapTimer = 0;
+            }
+            if (scrollingTo !== null) {
+                scrollingTo = null;
+                list.style.scrollSnapType = '';
+            }
+        }
+
+        function animateListScroll(dest, duration = 260, onDone) {
+            cancelListScroll();
+            const start = list.scrollTop;
+            if (reducedMotion.matches || duration <= 0 || Math.abs(start - dest) < 1) {
+                list.style.scrollSnapType = '';
+                list.scrollTop = dest;
+                onDone?.();
+                return;
+            }
+            scrollingTo = dest;
+            list.style.scrollSnapType = 'none';
+            let startTime = null;
+            function finish() {
+                if (scrollAnimRaf) {
+                    window.cancelAnimationFrame(scrollAnimRaf);
+                    scrollAnimRaf = 0;
+                }
+                if (scrollAnimTimer) {
+                    clearTimeout(scrollAnimTimer);
+                    scrollAnimTimer = 0;
+                }
+                if (scrollingTo === null) return;
+                scrollingTo = null;
+                list.scrollTop = dest;
+                list.style.scrollSnapType = '';
+                onDone?.();
+            }
+            function tick(now) {
+                if (scrollingTo === null) return;
+                if (startTime === null) startTime = now;
+                const t = Math.max(0, Math.min(1, (now - startTime) / duration));
+                const eased = 1 - Math.pow(1 - t, 3);
+                list.scrollTop = start + (dest - start) * eased;
+                if (t < 1) {
+                    scrollAnimRaf = window.requestAnimationFrame(tick);
+                } else {
+                    finish();
+                }
+            }
+            scrollAnimTimer = window.setTimeout(finish, duration + 80);
+            scrollAnimRaf = window.requestAnimationFrame(tick);
+        }
+
+        function onListScroll() {
+            if (!listScrolls() || scrollingTo !== null) return;
+            const idx = topIndex();
+            if (idx !== selected) go(idx, {instant: true});
+            if (snapTimer) clearTimeout(snapTimer);
+            snapTimer = window.setTimeout(() => {
+                snapTimer = 0;
+                if (!listScrolls() || scrollingTo !== null) return;
+                const snapIdx = topIndex();
+                const dest = rowTops[snapIdx] ?? 0;
+                if (Math.abs(list.scrollTop - dest) > 1.5) {
+                    animateListScroll(dest, 160);
+                }
+            }, 150);
+        }
+
+        function onListUserInput() {
+            cancelListScroll();
+        }
+
+        function scrollRowToTop(index, smooth = true) {
+            index = Math.max(0, Math.min(books.length - 1, index));
+            if (!listScrolls()) {
+                go(index, {scroll: true});
+                return;
+            }
+            if (!rowTops.length) measureRows();
+            go(index, {instant: !smooth});
+            animateListScroll(rowTops[index] ?? 0, smooth ? 260 : 0);
         }
 
         function measureWidth() {
@@ -219,18 +347,19 @@
                 const a = Math.max(-1, Math.min(1, d));
                 const absD = Math.abs(d);
                 const absA = Math.abs(a);
-                const x = a * W * 0.72 + (d - a) * W * 0.26;
-                const rot = -a * 60;
-                const z = -absA * W * 0.55 - (absD - absA) * W * 0.04;
-                const scale = 1 - Math.min(absD, 1) * 0.04;
-                const opacity = absD > 7 ? 0 : Math.max(0, 1 - Math.max(0, absD - 5) * 0.4);
+                const x = a * W * 0.96 + (d - a) * W * 0.54;
+                const z = -absA * W * 0.50 - (absD - absA) * W * 0.04;
+                const rot = -66 * a - 16 * (1 - absA);
+                const lift = (1 - absA) * 8;
+                const fade = absD > 7 ? 0 : Math.max(0, 1 - Math.max(0, absD - 5) * 0.4);
                 const hiddenBook = absD > 7.5;
 
-                book.style.transform = `translateX(${x.toFixed(2)}px) translateZ(${z.toFixed(2)}px) rotateY(${rot.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+                book.style.transform = `translateX(${x.toFixed(2)}px) translateY(${(-lift).toFixed(2)}px) translateZ(${z.toFixed(2)}px) rotateY(${rot.toFixed(2)}deg)`;
                 book.style.zIndex = String(1000 - Math.round(absD * 10));
-                book.style.opacity = String(opacity);
+                book.style.opacity = '';
+                book.style.setProperty('--fade', fade.toFixed(3));
                 book.style.visibility = hiddenBook ? 'hidden' : '';
-                book.style.setProperty('--tilt', (Math.min(absD, 1) * 0.9).toFixed(3));
+                book.style.setProperty('--tilt', (Math.min(absD, 1) * 0.6).toFixed(3));
                 book.style.setProperty('--shade-dir', d < 0 ? 'left' : 'right');
                 if (links[i]) links[i].tabIndex = hiddenBook ? -1 : 0;
             }
@@ -278,10 +407,10 @@
                 animateTo(index);
                 renderHorizontalFocus(books[index]);
             } else if (isVertical) {
-                renderVerticalFocus(books[index]);
+                renderVerticalFocus(books[index], Boolean(opts.instant));
             }
 
-            if (opts.scroll) {
+            if (opts.scroll && !listScrolls()) {
                 books[index].scrollIntoView({
                     block: isGrid ? 'center' : 'nearest',
                     behavior: reducedMotion.matches ? 'auto' : 'smooth',
@@ -299,8 +428,12 @@
             if (isFlow) {
                 go(idx);
             } else if (isVertical) {
-                go(idx, {scroll: true});
-                if (!desktop.matches) openDialog(books[idx], trigger || links[idx]);
+                if (listScrolls()) {
+                    scrollRowToTop(idx);
+                } else {
+                    go(idx, {scroll: true});
+                    openDialog(books[idx], trigger || links[idx]);
+                }
             } else {
                 go(idx, {scroll: true});
                 openDialog(books[idx], trigger || links[idx]);
@@ -326,6 +459,19 @@
                 const targetId = Number(edition.dataset.iroEdition);
                 if (jumpToBook(targetId, edition)) event.preventDefault();
                 return;
+            }
+
+            if (isVertical) {
+                const row = event.target.closest('[data-iro-book]');
+                if (row && list.contains(row) && !event.target.closest('a:not([data-iro-select]), button')) {
+                    event.preventDefault();
+                    const idx = books.indexOf(row);
+                    if (idx !== -1) {
+                        if (listScrolls()) scrollRowToTop(idx);
+                        else openDialog(row, links[idx]);
+                    }
+                    return;
+                }
             }
 
             const trigger = event.target.closest('[data-iro-select], [data-iro-step], [data-iro-open], [data-iro-random]');
@@ -366,8 +512,6 @@
             if (isFlow) {
                 if (idx === selected) openDialog(book, trigger);
                 else go(idx);
-            } else if (isVertical && desktop.matches) {
-                go(idx);
             } else {
                 openDialog(book, trigger);
             }
@@ -382,7 +526,15 @@
             event.preventDefault();
             const idx = links.indexOf(event.target);
             const base = idx >= 0 ? idx : selected;
-            go(base + (dir === 1 ? 1 : -1), {scroll: isVertical, focus: idx >= 0});
+            const next = base + (dir === 1 ? 1 : -1);
+            if (isVertical) {
+                const clamped = Math.max(0, Math.min(books.length - 1, next));
+                if (listScrolls()) scrollRowToTop(clamped);
+                else go(clamped, {scroll: true});
+                if (idx >= 0 && links[clamped]) links[clamped].focus({preventScroll: true});
+            } else {
+                go(next, {focus: idx >= 0});
+            }
         });
 
         let onPointerDown, onPointerMove, onPointerUp, onDragStart, onWheel;
@@ -419,7 +571,7 @@
                 }
                 if (!moved) return;
                 const W = cardWidth || 160;
-                current = Math.max(-0.4, Math.min(books.length - 0.6, startCurrent - dx / (W * 0.38)));
+                current = Math.max(-0.4, Math.min(books.length - 0.6, startCurrent - dx / (W * 0.54)));
                 layoutFlow();
                 const now = performance.now();
                 samples.push({x: event.clientX, t: now});
@@ -445,7 +597,7 @@
                 const first = samples[0];
                 const last = samples[samples.length - 1];
                 const dt = first && last ? Math.max(16, last.t - first.t) : 100;
-                const vxBooksPerSec = first && last ? ((last.x - first.x) / (W * 0.38)) / (dt / 1000) : 0;
+                const vxBooksPerSec = first && last ? ((last.x - first.x) / (W * 0.54)) / (dt / 1000) : 0;
                 const next = Math.max(0, Math.min(books.length - 1, Math.round(current - vxBooksPerSec * 0.15)));
                 go(next);
             };
@@ -483,15 +635,22 @@
                 measureWidth();
                 layoutFlow();
             }
-            if (isVertical && focus) {
-                focus.hidden = !desktop.matches;
-                if (!focus.hidden) initDesc(focus);
+            if (isVertical) {
+                measureRows();
+                if (focus) {
+                    focus.hidden = !desktop.matches;
+                    if (!focus.hidden) initDesc(focus);
+                }
             }
             if (dialog.open) initDesc(body);
         }
 
         const onBreakpoint = () => {
-            if (isVertical) go(selected);
+            if (isVertical) {
+                measureRows();
+                if (listScrolls()) scrollRowToTop(selected, false);
+                else go(selected);
+            }
             fitPanels();
         };
 
@@ -519,11 +678,24 @@
             measureWidth();
         }
 
+        if (isVertical && list) {
+            list.addEventListener('scroll', onListScroll, {passive: true});
+            list.addEventListener('wheel', onListUserInput, {passive: true});
+            list.addEventListener('touchstart', onListUserInput, {passive: true});
+            list.addEventListener('pointerdown', onListUserInput);
+        }
+
         const focusId = Number(root.dataset.iroFocus || 0);
         const initialIdx = focusId && byId.has(focusId) ? byId.get(focusId) : 0;
         current = initialIdx;
         target = initialIdx;
-        go(initialIdx, {scroll: isVertical && initialIdx > 0});
+        if (isVertical) {
+            measureRows();
+            if (listScrolls()) scrollRowToTop(initialIdx, false);
+            else go(initialIdx, {scroll: initialIdx > 0});
+        } else {
+            go(initialIdx);
+        }
         if (isFlow) layoutFlow();
         if (focusId && byId.has(focusId) && (isGrid || (isVertical && !desktop.matches))) {
             openDialog(books[initialIdx], links[initialIdx]);
@@ -534,6 +706,7 @@
 
         dispose = () => {
             clearTimeout(toastTimer);
+            cancelListScroll();
             root.classList.remove('is-ready');
             if (rafId) window.cancelAnimationFrame(rafId);
             observer.disconnect();
@@ -541,6 +714,14 @@
             reducedMotion.removeEventListener('change', onMotionChange);
             root.removeEventListener('click', onShareClick);
             root.removeEventListener('error', onImgError, true);
+            if (isVertical && list) {
+                list.removeEventListener('scroll', onListScroll);
+                list.removeEventListener('wheel', onListUserInput);
+                list.removeEventListener('touchstart', onListUserInput);
+                list.removeEventListener('pointerdown', onListUserInput);
+                list.style.paddingBottom = '';
+                list.style.scrollSnapType = '';
+            }
             if (isFlow && list) {
                 list.removeEventListener('dragstart', onDragStart);
                 list.removeEventListener('pointerdown', onPointerDown);

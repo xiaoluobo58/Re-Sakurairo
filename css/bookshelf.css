@@ -1,6 +1,7 @@
 .iro-shelf-page {
+    box-sizing: border-box;
     width: min(1200px, calc(100% - 32px));
-    max-width: none;
+    max-width: 100%;
     margin-inline: auto;
 }
 
@@ -181,6 +182,11 @@ body.dark .iro-shelf {
     color: #fff !important;
 }
 
+.iro-shelf-toolbar > *,
+.iro-shelf-stage {
+    min-width: 0;
+}
+
 .iro-shelf-actions {
     display: flex;
     align-items: center;
@@ -292,6 +298,21 @@ body.dark .iro-shelf {
 /* 公共封面与元素 */
 .iro-shelf-viewport {
     display: contents;
+}
+
+.iro-shelf-scene {
+    display: contents;
+}
+
+.iro-shelf-book3d {
+    display: block;
+    position: relative;
+}
+
+.iro-shelf-face,
+.iro-shelf-floor,
+.iro-shelf-plank {
+    display: none;
 }
 
 .iro-shelf-cover {
@@ -482,7 +503,9 @@ body.dark .iro-shelf {
 
 /* 立体书架（横向封面流） */
 .iro-shelf.is-flow .iro-shelf-viewport {
-    --book-w: clamp(132px, 19vw, 200px);
+    --book-w: clamp(130px, 16vw, 186px);
+    --book-h: calc(var(--book-w) * 1.48);
+    --book-t: calc(var(--book-w) * .16);
     display: block;
     position: relative;
     overflow: hidden;
@@ -499,43 +522,25 @@ body.dark .iro-shelf {
     z-index: 0;
 }
 
-.iro-shelf.is-flow .iro-shelf-viewport::after {
-    content: '';
-    position: absolute;
-    left: 24px;
-    right: 24px;
-    bottom: 18px;
-    height: 12px;
-    border-radius: 6px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, .75), var(--shelf-tint-strong));
-    box-shadow: 0 10px 18px -8px var(--shelf-accent-shadow), inset 0 1px 0 rgba(255, 255, 255, .9);
-    pointer-events: none;
-    z-index: 1;
-}
-
-@supports (color: color-mix(in srgb, red, blue)) {
-    .iro-shelf.is-flow .iro-shelf-viewport::after {
-        background: linear-gradient(180deg, rgba(255, 255, 255, .75), color-mix(in srgb, var(--shelf-accent) 28%, rgba(255, 255, 255, .35)));
-    }
-    body.dark .iro-shelf.is-flow .iro-shelf-viewport::after {
-        background: linear-gradient(180deg, rgba(255, 255, 255, .08), color-mix(in srgb, var(--shelf-accent) 24%, rgba(24, 24, 24, .65)));
-    }
-}
-
-body.dark .iro-shelf.is-flow .iro-shelf-viewport::after {
-    box-shadow: 0 10px 18px -8px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .14);
+.iro-shelf.is-flow .iro-shelf-scene {
+    display: block;
+    position: relative;
+    height: calc(var(--book-h) + 96px);
+    perspective: 1500px;
+    perspective-origin: 50% 18%;
+    transform-style: preserve-3d;
+    z-index: 2;
 }
 
 .iro-shelf.is-flow .iro-shelf-books {
-    position: relative;
+    position: absolute;
+    inset: 0;
     display: block;
-    height: calc(var(--book-w) * 1.5 + 48px);
-    perspective: 1200px;
-    perspective-origin: 50% 40%;
+    height: auto;
     transform-style: preserve-3d;
+    perspective: none;
     touch-action: pan-y;
     cursor: grab;
-    z-index: 2;
 }
 
 .iro-shelf.is-flow .iro-shelf-books.is-dragging {
@@ -546,10 +551,11 @@ body.dark .iro-shelf.is-flow .iro-shelf-viewport::after {
 .iro-shelf.is-flow .iro-shelf-book {
     position: absolute;
     left: 50%;
-    bottom: 28px;
+    bottom: 52px;
     width: var(--book-w);
     margin-left: calc(var(--book-w) / -2);
     transform-origin: 50% 100%;
+    transform-style: preserve-3d;
     will-change: transform;
     padding: 0;
     background: none;
@@ -560,17 +566,41 @@ body.dark .iro-shelf.is-flow .iro-shelf-viewport::after {
     transition: none;
 }
 
-.iro-shelf.is-flow .iro-shelf-label {
+.iro-shelf.is-flow .iro-shelf-label,
+.iro-shelf.is-flow .iro-shelf-badge {
     display: none;
 }
 
-.iro-shelf.is-flow .iro-shelf-jacket {
-    -webkit-box-reflect: below 3px linear-gradient(transparent 72%, rgba(255, 255, 255, .22));
-    box-shadow: 0 14px 28px -12px rgba(0, 0, 0, .45);
+.iro-shelf.is-flow .iro-shelf-cover,
+.iro-shelf.is-flow .iro-shelf-book3d {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: var(--book-h);
+    transform-style: preserve-3d;
+    border-radius: 0;
 }
 
-body.dark .iro-shelf.is-flow .iro-shelf-jacket {
-    -webkit-box-reflect: below 3px linear-gradient(transparent 72%, rgba(255, 255, 255, .12));
+.iro-shelf.is-flow .iro-shelf-book3d {
+    transition: transform .45s cubic-bezier(.2, .7, .2, 1);
+}
+
+.iro-shelf.is-flow .iro-shelf-book[data-iro-selected] .iro-shelf-cover:hover .iro-shelf-book3d {
+    transform: translateZ(16px) rotateY(-14deg);
+}
+
+.iro-shelf.is-flow .iro-shelf-book3d > * {
+    opacity: var(--fade, 1);
+}
+
+.iro-shelf.is-flow .iro-shelf-jacket {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+    height: 100%;
+    border-radius: 2px 5px 5px 2px;
+    transform: translateZ(calc(var(--book-t) / 2));
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
 }
 
 .iro-shelf.is-flow .iro-shelf-jacket::before {
@@ -581,6 +611,158 @@ body.dark .iro-shelf.is-flow .iro-shelf-jacket {
     pointer-events: none;
     background: linear-gradient(to var(--shade-dir, right), rgba(0, 0, 0, .45), rgba(0, 0, 0, 0) 70%);
     opacity: var(--tilt, 0);
+}
+
+.iro-shelf.is-flow .is-spine {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--book-t);
+    height: 100%;
+    transform-origin: 0 50%;
+    transform: translateZ(calc(var(--book-t) / -2)) rotateY(-90deg);
+    overflow: hidden;
+    border-radius: 3px 0 0 3px;
+    background-color: var(--shelf-accent);
+    background-position: 0 50%;
+    background-size: 1600% 100%;
+    background-repeat: no-repeat;
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, .2), 2px 0 6px rgba(0, 0, 0, .22);
+}
+
+.iro-shelf.is-flow .is-spine::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(0, 0, 0, .38), rgba(255, 255, 255, .14) 45%, rgba(0, 0, 0, .3));
+    pointer-events: none;
+}
+
+.iro-shelf.is-flow .is-spine > span {
+    position: relative;
+    z-index: 1;
+    writing-mode: vertical-rl;
+    max-height: 86%;
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    color: rgba(255, 255, 255, .92);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.iro-shelf.is-flow .is-pages {
+    display: block;
+    position: absolute;
+    top: 3px;
+    height: calc(100% - 6px);
+    left: calc(100% - var(--book-t));
+    width: var(--book-t);
+    transform-origin: 100% 50%;
+    transform: translateZ(calc(var(--book-t) / -2)) rotateY(90deg);
+    background: linear-gradient(90deg, rgba(0, 0, 0, .18), transparent 35%, rgba(0, 0, 0, .12)),
+        repeating-linear-gradient(90deg, #f6f1e6 0 1px, #e2dbcc 1px 2px);
+}
+
+.iro-shelf.is-flow .is-top {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: calc(100% - 3px);
+    height: var(--book-t);
+    transform-origin: 50% 0;
+    transform: translateZ(calc(var(--book-t) / -2)) rotateX(90deg);
+    background: linear-gradient(0deg, rgba(0, 0, 0, .08), rgba(0, 0, 0, .02)),
+        repeating-linear-gradient(0deg, #f6f1e6 0 1px, #e2dbcc 1px 2px);
+}
+
+.iro-shelf.is-flow .is-back {
+    display: block;
+    position: absolute;
+    inset: 0;
+    border-radius: 5px 2px 2px 5px;
+    transform: translateZ(calc(var(--book-t) / -2)) rotateY(180deg);
+    background-color: var(--shelf-accent);
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    filter: brightness(.5);
+}
+
+body.dark .iro-shelf.is-flow :is(.is-pages, .is-top) {
+    filter: brightness(.82);
+}
+
+.iro-shelf.is-flow .iro-shelf-floor {
+    display: block;
+    position: absolute;
+    left: -10%;
+    width: 120%;
+    bottom: 0;
+    height: calc(var(--book-t) * 2.6);
+    transform-origin: 50% 100%;
+    transform: translateZ(calc(var(--book-t) * .6)) rotateX(90deg);
+    background: radial-gradient(closest-side, rgba(0, 0, 0, .34), transparent);
+    pointer-events: none;
+    opacity: var(--fade, 1);
+}
+
+.iro-shelf.is-flow .iro-shelf-plank {
+    display: block;
+    position: absolute;
+    left: 3%;
+    right: 3%;
+    bottom: 36px;
+    height: 16px;
+    transform-style: preserve-3d;
+    transform: translateZ(calc(var(--book-t) * 1.6));
+    pointer-events: none;
+}
+
+.iro-shelf.is-flow .iro-shelf-plank::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 3px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .85), var(--shelf-tint-strong));
+    box-shadow: 0 14px 22px -10px var(--shelf-accent-shadow);
+}
+
+.iro-shelf.is-flow .iro-shelf-plank::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: calc(var(--book-w) * 1.4);
+    transform-origin: 50% 100%;
+    transform: rotateX(90deg);
+    background: linear-gradient(0deg, var(--shelf-tint-strong), rgba(255, 255, 255, .25));
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+    .iro-shelf.is-flow .iro-shelf-plank::after {
+        background: linear-gradient(180deg, rgba(255, 255, 255, .85), color-mix(in srgb, var(--shelf-accent) 30%, rgba(255, 255, 255, .4)));
+    }
+    .iro-shelf.is-flow .iro-shelf-plank::before {
+        background: linear-gradient(0deg, color-mix(in srgb, var(--shelf-accent) 24%, rgba(255, 255, 255, .35)), rgba(255, 255, 255, .15));
+    }
+    body.dark .iro-shelf.is-flow .iro-shelf-plank::after {
+        background: linear-gradient(180deg, rgba(255, 255, 255, .12), color-mix(in srgb, var(--shelf-accent) 26%, rgba(24, 24, 24, .7)));
+    }
+    body.dark .iro-shelf.is-flow .iro-shelf-plank::before {
+        background: linear-gradient(0deg, color-mix(in srgb, var(--shelf-accent) 20%, rgba(24, 24, 24, .6)), rgba(255, 255, 255, .04));
+    }
+}
+
+body.dark .iro-shelf.is-flow .iro-shelf-plank::after {
+    box-shadow: 0 14px 22px -10px rgba(0, 0, 0, .65);
 }
 
 .iro-shelf-nav {
@@ -1184,15 +1366,19 @@ body.dark .iro-shelf.is-flow .iro-shelf-jacket {
     }
 
     .iro-shelf.is-enhanced[data-layout="vertical"] .iro-shelf-books {
+        position: relative;
         max-height: min(72vh, 720px);
         overflow: auto;
+        overscroll-behavior: contain;
         scroll-snap-type: y proximity;
+        scroll-padding-top: 8px;
         scrollbar-width: thin;
         scrollbar-color: var(--shelf-tint-strong) transparent;
     }
 
     .iro-shelf.is-enhanced[data-layout="vertical"] .iro-shelf-book {
-        scroll-snap-align: nearest;
+        scroll-snap-align: start;
+        scroll-snap-stop: normal;
     }
 
     .iro-shelf.is-enhanced[data-layout="vertical"] .iro-shelf-focus:not([hidden]) {

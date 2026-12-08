@@ -2540,18 +2540,6 @@ $project_support_link = sprintf(
   ) );
 
   Sakurairo_CSF::createSection( $prefix, array(
-    'parent' => 'page',
-    'title' => __('书架设置', 'sakurairo'),
-    'icon' => 'fa fa-book',
-    'fields' => array(
-      array(
-        'type' => 'content',
-        'content' => '<iframe title="' . esc_attr__('书架设置', 'sakurairo') . '" src="' . esc_url(admin_url('admin.php?page=iro-bookshelf&iframe=1')) . '" style="width:100%;height:1100px;border:0"></iframe>',
-      ),
-    ),
-  ) );
-
-  Sakurairo_CSF::createSection( $prefix, array(
     'parent' => 'page', 
     'title' => __('Common Options','sakurairo_csf'),
     'icon' => 'fa fa-compass',
@@ -2928,6 +2916,116 @@ $project_support_link = sprintf(
           'bold' => __('加粗', 'sakurairo_csf'),
         ),
         'default' => 'bold',
+      ),
+
+      array(
+        'type' => 'subheading',
+        'content' => __('书架设置', 'sakurairo_csf'),
+      ),
+
+      array(
+        'type' => 'submessage',
+        'style' => 'info',
+        'content' => __('书单来源决定哪些书在书单里；书籍信息源只负责按 ISBN 补全封面和出版资料，两者可以分开。豆瓣无公开接口，建议先迁移到 NeoDB：', 'sakurairo_csf')
+          . ' <a href="https://about.neodb.social/doc/howto/#导入旧数据" target="_blank" rel="noopener noreferrer">' . __('NeoDB 迁移指南', 'sakurairo_csf') . '</a>',
+      ),
+
+      array(
+        'id' => 'bookshelf_layout',
+        'type' => 'radio',
+        'inline' => true,
+        'title' => __('书架布局', 'sakurairo_csf'),
+        'options' => array(
+          'grid' => __('平铺', 'sakurairo_csf'),
+          'horizontal' => __('立体书架（横向封面流）', 'sakurairo_csf'),
+          'vertical' => __('双栏浏览（纵向）', 'sakurairo_csf'),
+        ),
+        'default' => 'grid',
+      ),
+
+      array(
+        'id' => 'bookshelf_neodb_origin',
+        'type' => 'text',
+        'title' => __('NeoDB 实例', 'sakurairo_csf'),
+        'desc' => __('公开的 HTTPS 地址，末尾不要带 /。', 'sakurairo_csf'),
+        'default' => 'https://neodb.social',
+        'attributes' => array(
+          'type' => 'url',
+          'placeholder' => 'https://neodb.social',
+        ),
+      ),
+
+      array(
+        'id' => 'bookshelf_neodb_token',
+        'type' => 'text',
+        'title' => __('NeoDB 访问令牌', 'sakurairo_csf'),
+        'desc' => __('在 NeoDB 实例的 /developer/ 页面获取，仅在服务端使用。也可在 wp-config.php 定义 IRO_BOOKSHELF_NEODB_TOKEN，常量优先。注意：主题设置的备份导出会包含此值。', 'sakurairo_csf'),
+        'attributes' => array(
+          'type' => 'password',
+          'autocomplete' => 'new-password',
+        ),
+      ),
+
+      array(
+        'id' => 'bookshelf_sync_interval',
+        'type' => 'select',
+        'title' => __('自动同步频率', 'sakurairo_csf'),
+        'options' => array(
+          'twicedaily' => __('每天两次', 'sakurairo_csf'),
+          'daily' => __('每天', 'sakurairo_csf'),
+          'weekly' => __('每周', 'sakurairo_csf'),
+        ),
+        'default' => 'daily',
+      ),
+
+      array(
+        'id' => 'bookshelf_cover_priority',
+        'type' => 'radio',
+        'inline' => true,
+        'title' => __('封面来源优先级', 'sakurairo_csf'),
+        'options' => array(
+          'list' => __('书单来源优先', 'sakurairo_csf'),
+          'isbn' => __('ISBN 资料库优先', 'sakurairo_csf'),
+        ),
+        'desc' => __('书单来源给的是商品照时选「ISBN 资料库优先」。手工上传的封面始终最优先。', 'sakurairo_csf'),
+        'default' => 'list',
+      ),
+
+      array(
+        'id' => 'bookshelf_metadata_priority',
+        'type' => 'radio',
+        'inline' => true,
+        'title' => __('出版资料优先级', 'sakurairo_csf'),
+        'options' => array(
+          'list' => __('书单来源优先', 'sakurairo_csf'),
+          'isbn' => __('ISBN 资料库优先', 'sakurairo_csf'),
+        ),
+        'default' => 'list',
+      ),
+
+      array(
+        'id' => 'bookshelf_openlibrary',
+        'type' => 'switcher',
+        'title' => __('Open Library 补全', 'sakurairo_csf'),
+        'label' => __('按 ISBN 从 Open Library 补全缺失的封面和出版资料', 'sakurairo_csf'),
+        'default' => true,
+      ),
+
+      array(
+        'id' => 'bookshelf_google_key',
+        'type' => 'text',
+        'title' => __('Google Books API 密钥', 'sakurairo_csf'),
+        'desc' => __('可选。Open Library 缺少同版本封面时作为后备来源。也可用 IRO_BOOKSHELF_GOOGLE_KEY 常量。', 'sakurairo_csf'),
+        'attributes' => array(
+          'type' => 'password',
+          'autocomplete' => 'new-password',
+        ),
+      ),
+
+      array(
+        'type' => 'callback',
+        'title' => __('书单与导出', 'sakurairo_csf'),
+        'function' => 'Sakura\\Bookshelf\\settings_tools_field',
       ),
 
     array(

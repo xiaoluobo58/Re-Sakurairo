@@ -7,13 +7,10 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-add_action('admin_menu', __NAMESPACE__ . '\\admin_menu');
-add_action('admin_head', __NAMESPACE__ . '\\settings_frame_styles');
 add_action('add_meta_boxes', __NAMESPACE__ . '\\boxes');
 add_action('save_post_' . BOOK, __NAMESPACE__ . '\\save_book');
 add_action('save_post_' . SHELF, __NAMESPACE__ . '\\save_shelf');
 add_action('save_post_page', __NAMESPACE__ . '\\save_page');
-add_action('admin_post_iro_bookshelf_settings', __NAMESPACE__ . '\\save_settings');
 add_action('admin_post_iro_bookshelf_sync', __NAMESPACE__ . '\\manual_sync');
 add_action('admin_post_iro_bookshelf_export', __NAMESPACE__ . '\\export_library');
 add_action('admin_notices', __NAMESPACE__ . '\\edit_notice');
@@ -78,16 +75,6 @@ function find_book_covers(): void {
     ob_start();
     cover_candidates($id);
     wp_send_json_success(array('html' => ob_get_clean(), 'message' => $result ? '' : __('暂时无法刷新 Open Library，以下为目前可用的封面。', 'sakurairo')));
-}
-
-function admin_menu(): void {
-    add_submenu_page(null, __('书架设置', 'sakurairo'), __('书架设置', 'sakurairo'), 'manage_options', 'iro-bookshelf', __NAMESPACE__ . '\\settings_page');
-}
-
-function settings_frame_styles(): void {
-    if (isset($_GET['page'], $_GET['iframe']) && $_GET['page'] === 'iro-bookshelf' && $_GET['iframe'] === '1') {
-        echo '<style>#adminmenumain,#wpadminbar,#wpfooter{display:none}html.wp-toolbar{padding-top:0}#wpcontent,#wpfooter{margin-left:0}#wpcontent{padding-left:0}.wrap{margin:0 20px 20px 0}</style>';
-    }
 }
 
 function boxes(): void {
@@ -421,74 +408,14 @@ function save_page(int $id): void {
     }
 }
 
-function settings_page(): void {
+function settings_tools_field($args = null): void {
     if (!current_user_can('manage_options')) {
         return;
     }
-    ?>
-    <div class="wrap">
-        <h1><?php esc_html_e('书架设置', 'sakurairo'); ?></h1>
-        <p><?php esc_html_e('首版通过 NeoDB 自动同步。豆瓣的接口和访问限制使主题无法直接自动导入豆瓣书单。建议先导出自己的豆瓣读书记录，迁移到开源的 NeoDB 后再连接主题。', 'sakurairo'); ?>
-            <a href="https://about.neodb.social/doc/howto/#导入旧数据" target="_blank" rel="noopener noreferrer"><?php esc_html_e('NeoDB 迁移指南', 'sakurairo'); ?></a>
-        </p>
-        <p><?php esc_html_e('连接后，在「图书 → 书单」添加来源并同步。确认内容后发布书单，再创建使用「书架模板」的页面。主题只同步公开标记与公开收藏单。', 'sakurairo'); ?></p>
-        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-            <input type="hidden" name="action" value="iro_bookshelf_settings">
-            <?php wp_nonce_field('iro_bookshelf_settings'); ?>
-            <table class="form-table" role="presentation">
-                <tr><th><label for="iro-bookshelf-layout"><?php esc_html_e('书架布局', 'sakurairo'); ?></label></th><td>
-                    <select id="iro-bookshelf-layout" name="iro_bookshelf_layout">
-                        <option value="grid" <?php selected(settings()['layout'] ?? '', 'grid'); ?>><?php esc_html_e('平铺', 'sakurairo'); ?></option>
-                        <option value="horizontal" <?php selected(settings()['layout'] ?? '', 'horizontal'); ?>><?php esc_html_e('立体书架（横向封面流）', 'sakurairo'); ?></option>
-                        <option value="vertical" <?php selected(settings()['layout'] ?? '', 'vertical'); ?>><?php esc_html_e('双栏浏览（纵向）', 'sakurairo'); ?></option>
-                    </select>
-                </td></tr>
-                <tr><th><label for="iro-neodb-origin"><?php esc_html_e('NeoDB 实例', 'sakurairo'); ?></label></th><td>
-                    <input type="url" required class="regular-text" id="iro-neodb-origin" name="iro_neodb_origin" value="<?php echo esc_attr(neodb_origin()); ?>" placeholder="https://neodb.social">
-                </td></tr>
-                <tr><th><label for="iro-neodb-token"><?php esc_html_e('NeoDB 访问令牌', 'sakurairo'); ?></label></th><td>
-                    <input type="password" autocomplete="new-password" class="regular-text" id="iro-neodb-token" name="iro_neodb_token" placeholder="<?php echo esc_attr(neodb_token() ? __('已配置，留空保留', 'sakurairo') : ''); ?>" <?php disabled(defined('IRO_BOOKSHELF_NEODB_TOKEN')); ?>>
-                    <p class="description"><a href="<?php echo esc_url(neodb_origin() . '/developer/'); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('在 NeoDB 开发者控制台获取令牌', 'sakurairo'); ?></a> <?php esc_html_e('。令牌仅用于 WordPress 服务端读取。更换实例时需要提供该实例的令牌。', 'sakurairo'); ?></p>
-                    <?php if (!defined('IRO_BOOKSHELF_NEODB_TOKEN') && neodb_token()) : ?><label><input type="checkbox" name="iro_neodb_forget" value="1"> <?php esc_html_e('清除已保存的令牌', 'sakurairo'); ?></label><?php endif; ?>
-                </td></tr>
-                <tr><th><label for="iro-google-books-key"><?php esc_html_e('Google Books API 密钥', 'sakurairo'); ?></label></th><td>
-                    <input type="password" autocomplete="new-password" class="regular-text" id="iro-google-books-key" name="iro_google_key" placeholder="<?php echo esc_attr(google_key() ? __('已配置，留空保留', 'sakurairo') : ''); ?>" <?php disabled(defined('IRO_BOOKSHELF_GOOGLE_KEY')); ?>>
-                    <p class="description"><?php esc_html_e('可选。Open Library 缺少同版本封面时，尝试从 Google Books 获取允许缓存的展示结果。', 'sakurairo'); ?></p>
-                    <?php if (!defined('IRO_BOOKSHELF_GOOGLE_KEY') && google_key()) : ?><label><input type="checkbox" name="iro_google_forget" value="1"> <?php esc_html_e('清除已保存的密钥', 'sakurairo'); ?></label><?php endif; ?>
-                </td></tr>
-            </table>
-            <?php $current = settings(); ?>
-            <h2><?php esc_html_e('书籍信息源', 'sakurairo'); ?></h2>
-            <p class="description"><?php esc_html_e('书单来源决定哪些书在书单里；书籍信息源只负责按 ISBN 补全封面和出版资料，两者可以分开。', 'sakurairo'); ?></p>
-            <table class="form-table" role="presentation">
-                <tr><th><label for="iro-cover-priority"><?php esc_html_e('封面来源优先级', 'sakurairo'); ?></label></th><td>
-                    <select id="iro-cover-priority" name="iro_cover_priority">
-                        <option value="list" <?php selected($current['cover_priority'] ?? 'list', 'list'); ?>><?php esc_html_e('书单来源封面优先', 'sakurairo'); ?></option>
-                        <option value="isbn" <?php selected($current['cover_priority'] ?? 'list', 'isbn'); ?>><?php esc_html_e('ISBN 资料库封面优先（适合来源给商品照）', 'sakurairo'); ?></option>
-                    </select>
-                </td></tr>
-                <tr><th><label for="iro-metadata-priority"><?php esc_html_e('出版资料优先级', 'sakurairo'); ?></label></th><td>
-                    <select id="iro-metadata-priority" name="iro_metadata_priority">
-                        <option value="list" <?php selected($current['metadata_priority'] ?? 'list', 'list'); ?>><?php esc_html_e('书单来源资料优先', 'sakurairo'); ?></option>
-                        <option value="isbn" <?php selected($current['metadata_priority'] ?? 'list', 'isbn'); ?>><?php esc_html_e('ISBN 资料库优先', 'sakurairo'); ?></option>
-                    </select>
-                </td></tr>
-                <tr><th><?php esc_html_e('Open Library', 'sakurairo'); ?></th><td>
-                    <label><input type="checkbox" name="iro_openlibrary" value="1" <?php checked($current['openlibrary'] ?? true); ?>> <?php esc_html_e('启用 Open Library 按 ISBN 补全', 'sakurairo'); ?></label>
-                </td></tr>
-                <tr><th><label for="iro-sync-interval"><?php esc_html_e('自动同步频率', 'sakurairo'); ?></label></th><td>
-                    <select id="iro-sync-interval" name="iro_sync_interval">
-                        <option value="twicedaily" <?php selected($current['interval'] ?? 'daily', 'twicedaily'); ?>><?php esc_html_e('每天两次', 'sakurairo'); ?></option>
-                        <option value="daily" <?php selected($current['interval'] ?? 'daily', 'daily'); ?>><?php esc_html_e('每天', 'sakurairo'); ?></option>
-                        <option value="weekly" <?php selected($current['interval'] ?? 'daily', 'weekly'); ?>><?php esc_html_e('每周', 'sakurairo'); ?></option>
-                    </select>
-                </td></tr>
-            </table>
-            <?php submit_button(); ?>
-        </form>
-        <p><a class="button" href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=iro_bookshelf_export'), 'iro_bookshelf_export')); ?>"><?php esc_html_e('导出书架 JSON', 'sakurairo'); ?></a></p>
-    </div>
-    <?php
+    $export = wp_nonce_url(admin_url('admin-post.php?action=iro_bookshelf_export'), 'iro_bookshelf_export');
+    echo '<p><a class="button" href="' . esc_url(admin_url('edit.php?post_type=' . SHELF)) . '">' . esc_html__('管理书单', 'sakurairo') . '</a> ';
+    echo '<a class="button" href="' . esc_url($export) . '">' . esc_html__('导出书架 JSON', 'sakurairo') . '</a></p>';
+    echo '<p class="csf-desc-text">' . esc_html__('在「图书 → 书单」添加 NeoDB 来源并同步，发布后在使用「书架模板」的页面展示。导出不含访问令牌与 API 密钥。', 'sakurairo') . '</p>';
 }
 
 function admin_guard(string $action): void {
@@ -496,49 +423,6 @@ function admin_guard(string $action): void {
         wp_die(esc_html__('你没有管理书架的权限。', 'sakurairo'), '', array('response' => 403));
     }
     check_admin_referer($action);
-}
-
-function save_settings(): void {
-    admin_guard('iro_bookshelf_settings');
-    $origin = provider_origin(field('iro_neodb_origin'));
-    $token = field('iro_neodb_token');
-    if (!$origin || ($token && !preg_match('/^[A-Za-z0-9._~+\/=\x2d]+$/D', $token)) || ($origin !== neodb_origin() && defined('IRO_BOOKSHELF_NEODB_TOKEN'))) {
-        set_notice(__('请检查公开的 HTTPS 实例地址和访问令牌。使用 wp-config.php 令牌时，先确认它与新实例匹配。', 'sakurairo'));
-    } else {
-        $old = settings();
-        $old_interval = sync_interval();
-        $changed = $origin !== neodb_origin();
-        $interval = field('iro_sync_interval');
-        $layout = field('iro_bookshelf_layout');
-        $credentials = array(
-            'layout' => in_array($layout, LAYOUTS, true) ? $layout : 'grid',
-            'origin' => $origin,
-            'token' => field('iro_neodb_forget') ? '' : ($token ?: (!$changed ? ($old['token'] ?? '') : '')),
-            'google_key' => field('iro_google_forget') ? '' : (field('iro_google_key') ?: ($old['google_key'] ?? '')),
-            'cover_priority' => field('iro_cover_priority') === 'isbn' ? 'isbn' : 'list',
-            'metadata_priority' => field('iro_metadata_priority') === 'isbn' ? 'isbn' : 'list',
-            'openlibrary' => field('iro_openlibrary') === '1',
-            'interval' => in_array($interval, array('twicedaily', 'daily', 'weekly'), true) ? $interval : 'daily',
-        );
-        update_option(SETTINGS, $credentials, false);
-        if ($old_interval !== $credentials['interval']) {
-            wp_clear_scheduled_hook(DAILY_JOB);
-        }
-        if (neodb_token()) {
-            ensure_schedule();
-            daily_sync();
-        } else {
-            wp_unschedule_hook(SYNC_JOB);
-            if (!get_option('iro_bookshelf_has_catalog')) {
-                wp_unschedule_hook(DAILY_JOB);
-            } else {
-                ensure_schedule();
-            }
-        }
-        set_notice(__('书架设置已保存。', 'sakurairo'));
-    }
-    wp_safe_redirect(admin_url('admin.php?page=iro-bookshelf&iframe=1'));
-    exit;
 }
 
 function manual_sync(): void {

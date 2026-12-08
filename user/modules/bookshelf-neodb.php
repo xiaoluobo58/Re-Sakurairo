@@ -11,14 +11,94 @@ const DAILY_JOB = 'iro_bookshelf_daily';
 const SYNC_JOB = 'iro_bookshelf_sync';
 const LOOKUP_JOB = 'iro_bookshelf_lookup';
 const SETTINGS = 'iro_bookshelf_settings';
+const OPTION_MAP = array(
+    'layout' => 'bookshelf_layout', 'origin' => 'bookshelf_neodb_origin', 'token' => 'bookshelf_neodb_token',
+    'google_key' => 'bookshelf_google_key', 'cover_priority' => 'bookshelf_cover_priority',
+    'metadata_priority' => 'bookshelf_metadata_priority', 'openlibrary' => 'bookshelf_openlibrary',
+    'interval' => 'bookshelf_sync_interval',
+);
 
 add_action('init', __NAMESPACE__ . '\\ensure_schedule', 20);
+add_action('admin_init', __NAMESPACE__ . '\\migrate_settings');
+add_action('update_option_iro_options', __NAMESPACE__ . '\\options_changed', 20, 2);
+add_action('add_option_iro_options', static function ($option, $value) {
+    options_changed(array(), $value);
+}, 20, 2);
 add_action(DAILY_JOB, __NAMESPACE__ . '\\daily_sync');
 add_action(SYNC_JOB, __NAMESPACE__ . '\\sync_page');
 add_action(LOOKUP_JOB, __NAMESPACE__ . '\\lookup_batch');
 
+function settings_from($options, array $legacy = array()): array {
+    $options = is_array($options) ? $options : array();
+    $out = array();
+    foreach (OPTION_MAP as $key => $option) {
+        if (array_key_exists($option, $options) && $options[$option] !== '' && $options[$option] !== null) {
+            $out[$key] = $options[$option];
+        } elseif (array_key_exists($key, $legacy)) {
+            $out[$key] = $legacy[$key];
+        }
+    }
+    $out['origin'] = provider_origin((string) ($out['origin'] ?? '')) ?: 'https://neodb.social';
+    $out['token'] = trim((string) ($out['token'] ?? ''));
+    $out['google_key'] = trim((string) ($out['google_key'] ?? ''));
+    $out['openlibrary'] = !array_key_exists('openlibrary', $out) || !empty($out['openlibrary']);
+    $out['interval'] = in_array($out['interval'] ?? '', array('twicedaily', 'daily', 'weekly'), true) ? $out['interval'] : 'daily';
+    $out['cover_priority'] = ($out['cover_priority'] ?? '') === 'isbn' ? 'isbn' : 'list';
+    $out['metadata_priority'] = ($out['metadata_priority'] ?? '') === 'isbn' ? 'isbn' : 'list';
+    $out['layout'] = in_array($out['layout'] ?? '', LAYOUTS, true) ? $out['layout'] : 'grid';
+    return $out;
+}
+
 function settings(): array {
-    return (array) get_option(SETTINGS, array());
+    return settings_from($GLOBALS['iro_options'] ?? get_option('iro_options', array()), (array) get_option(SETTINGS, array()));
+}
+
+function layout_configured(): bool {
+    $options = $GLOBALS['iro_options'] ?? get_option('iro_options', array());
+    return (is_array($options) && !empty($options['bookshelf_layout'])) || !empty(((array) get_option(SETTINGS, array()))['layout']);
+}
+
+function migrate_settings(): void {
+    $legacy = get_option(SETTINGS, null);
+    if (!is_array($legacy) || !$legacy || !current_user_can('manage_options')) {
+        return;
+    }
+    $options = get_option('iro_options', array());
+    $options = is_array($options) ? $options : array();
+    foreach (OPTION_MAP as $key => $option) {
+        if (array_key_exists($key, $legacy) && (!isset($options[$option]) || $options[$option] === '')) {
+            $options[$option] = $key === 'openlibrary' ? (bool) $legacy[$key] : $legacy[$key];
+        }
+    }
+    update_option('iro_options', $options);
+    $GLOBALS['iro_options'] = $options;
+    delete_option(SETTINGS);
+}
+
+function options_changed($old, $new): void {
+    $before = settings_from($old);
+    $after = settings_from($new);
+    $token = defined('IRO_BOOKSHELF_NEODB_TOKEN') ? (string) IRO_BOOKSHELF_NEODB_TOKEN : $after['token'];
+    if ($before['interval'] !== $after['interval']) {
+        wp_clear_scheduled_hook(DAILY_JOB);
+    }
+    if ($token === '') {
+        wp_unschedule_hook(SYNC_JOB);
+        if (!get_option('iro_bookshelf_has_catalog')) {
+            wp_unschedule_hook(DAILY_JOB);
+            return;
+        }
+    }
+    if (!wp_next_scheduled(DAILY_JOB)) {
+        wp_schedule_event(time() + HOUR_IN_SECONDS, $after['interval'], DAILY_JOB);
+    }
+    if ($token !== '' && ($before['token'] !== $after['token'] || $before['origin'] !== $after['origin'])) {
+        foreach (shelves(array('publish', 'draft', 'private')) as $shelf) {
+            if (!empty(meta($shelf->ID, 'source')['type'])) {
+                schedule_once(SYNC_JOB, array($shelf->ID));
+            }
+        }
+    }
 }
 
 function provider_origin(string $input): string {
@@ -30,7 +110,7 @@ function provider_origin(string $input): string {
 }
 
 function neodb_origin(): string {
-    return settings()['origin'] ?? 'https://neodb.social';
+    return settings()['origin'];
 }
 
 function neodb_token(): string {
@@ -56,8 +136,7 @@ function source_types(): array {
 }
 
 function sync_interval(): string {
-    $interval = settings()['interval'] ?? 'daily';
-    return in_array($interval, array('twicedaily', 'daily', 'weekly'), true) ? $interval : 'daily';
+    return settings()['interval'];
 }
 
 function ensure_schedule(): void {
@@ -138,7 +217,7 @@ function fetch_json(string $url, array $headers = array()) {
 function neo_request(string $path) {
     $token = neodb_token();
     if (!preg_match('/^[A-Za-z0-9._~+\/=\x2d]+$/D', $token)) {
-        return new \WP_Error('bookshelf_token', __('请先在同步设置中保存 NeoDB 访问令牌。', 'sakurairo'));
+        return new \WP_Error('bookshelf_token', __('请先在「IRO 设置 → 页面设置 → 模板设置 → 书架设置」中保存 NeoDB 访问令牌。', 'sakurairo'));
     }
     $result = fetch_json(neodb_origin() . $path, array('Authorization' => 'Bearer ' . $token));
     return is_wp_error($result) ? $result : $result['data'];

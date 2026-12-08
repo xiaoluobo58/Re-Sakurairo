@@ -7,11 +7,13 @@
 use function Sakura\Bookshelf\book_page;
 use function Sakura\Bookshelf\book_view;
 use const Sakura\Bookshelf\LAYOUTS;
+use function Sakura\Bookshelf\layout_configured;
 use function Sakura\Bookshelf\meta;
 use function Sakura\Bookshelf\ordered_ids;
 use const Sakura\Bookshelf\PER_PAGE;
 use function Sakura\Bookshelf\query_text;
 use function Sakura\Bookshelf\reading_years;
+use function Sakura\Bookshelf\settings;
 use function Sakura\Bookshelf\shelves;
 use function Sakura\Bookshelf\shelf_dates;
 use function Sakura\Bookshelf\shelf_ids;
@@ -29,7 +31,7 @@ get_header();
                 <?php
                 $page_url = get_permalink();
                 $settings = meta(get_the_ID(), 'page');
-                $layout = \Sakura\Bookshelf\settings()['layout'] ?? ($settings['layout'] ?? 'grid');
+                $layout = layout_configured() ? settings()['layout'] : ($settings['layout'] ?? 'grid');
                 $layout = in_array($layout, LAYOUTS, true) ? $layout : 'grid';
                 $lists = shelves();
                 $requested = query_text('bookshelf');
@@ -157,46 +159,57 @@ get_header();
                     <?php if ($books->have_posts()) : ?>
                         <div class="iro-shelf-stage" data-iro-stage>
                             <div class="iro-shelf-viewport">
-                                <ol class="iro-shelf-books" data-iro-books>
-                                    <?php foreach ($books->posts as $book_post) : ?>
-                                        <?php
-                                        $book = book_view(
-                                            $book_post->ID,
-                                            $ratings[$book_post->ID] ?? 0,
-                                            array('status' => $status[$book_post->ID] ?? '', 'date' => $dates[$book_post->ID] ?? 0)
-                                        );
-                                        $book['share_url'] = add_query_arg(array('bookshelf' => $active, 'book' => $book['id']), $page_url);
-                                        $book['edition_base'] = $current_url;
-                                        ?>
-                                        <li id="iro-book-<?php echo (int) $book['id']; ?>" class="iro-shelf-book" data-iro-book data-id="<?php echo (int) $book['id']; ?>"<?php if ($book['featured']) : ?> data-featured<?php endif; ?><?php if ($book['status']) : ?> data-status="<?php echo esc_attr($book['status']); ?>"<?php endif; ?>>
-                                            <a class="iro-shelf-cover" data-iro-select data-no-pjax href="#iro-book-details-<?php echo (int) $book['id']; ?>" aria-label="<?php echo esc_attr(sprintf(__('查看《%s》', 'sakurairo'), $book['title'])); ?>">
-                                                <span class="iro-shelf-jacket">
-                                                    <span class="iro-shelf-placeholder" aria-hidden="true"><?php echo esc_html($book['title']); ?></span>
-                                                    <?php if ($book['cover']) : ?>
-                                                        <img src="<?php echo esc_url($book['cover']); ?>" width="320" height="480" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                                <div class="iro-shelf-scene">
+                                    <ol class="iro-shelf-books" data-iro-books>
+                                        <?php foreach ($books->posts as $book_post) : ?>
+                                            <?php
+                                            $book = book_view(
+                                                $book_post->ID,
+                                                $ratings[$book_post->ID] ?? 0,
+                                                array('status' => $status[$book_post->ID] ?? '', 'date' => $dates[$book_post->ID] ?? 0)
+                                            );
+                                            $book['share_url'] = add_query_arg(array('bookshelf' => $active, 'book' => $book['id']), $page_url);
+                                            $book['edition_base'] = $current_url;
+                                            $cover_bg = $book['cover'] ? "background-image:url('" . str_replace("'", '%27', esc_url_raw($book['cover'])) . "')" : '';
+                                            ?>
+                                            <li id="iro-book-<?php echo (int) $book['id']; ?>" class="iro-shelf-book" data-iro-book data-id="<?php echo (int) $book['id']; ?>"<?php if ($book['featured']) : ?> data-featured<?php endif; ?><?php if ($book['status']) : ?> data-status="<?php echo esc_attr($book['status']); ?>"<?php endif; ?>>
+                                                <a class="iro-shelf-cover" data-iro-select data-no-pjax href="#iro-book-details-<?php echo (int) $book['id']; ?>" aria-label="<?php echo esc_attr(sprintf(__('查看《%s》', 'sakurairo'), $book['title'])); ?>">
+                                                    <span class="iro-shelf-book3d">
+                                                        <span class="iro-shelf-jacket">
+                                                            <span class="iro-shelf-placeholder" aria-hidden="true"><?php echo esc_html($book['title']); ?></span>
+                                                            <?php if ($book['cover']) : ?>
+                                                                <img src="<?php echo esc_url($book['cover']); ?>" width="320" height="480" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                                                            <?php endif; ?>
+                                                        </span>
+                                                        <span class="iro-shelf-face is-spine" aria-hidden="true"<?php if ($cover_bg !== '') : ?> style="<?php echo esc_attr($cover_bg); ?>"<?php endif; ?>><span><?php echo esc_html($book['title']); ?></span></span>
+                                                        <span class="iro-shelf-face is-pages" aria-hidden="true"></span>
+                                                        <span class="iro-shelf-face is-top" aria-hidden="true"></span>
+                                                        <span class="iro-shelf-face is-back" aria-hidden="true"<?php if ($cover_bg !== '') : ?> style="<?php echo esc_attr($cover_bg); ?>"<?php endif; ?>></span>
+                                                    </span>
+                                                    <span class="iro-shelf-floor" aria-hidden="true"></span>
+                                                    <?php if ($book['featured']) : ?>
+                                                        <span class="iro-shelf-badge"><?php esc_html_e('精选', 'sakurairo'); ?></span>
                                                     <?php endif; ?>
-                                                </span>
-                                                <?php if ($book['featured']) : ?>
-                                                    <span class="iro-shelf-badge"><?php esc_html_e('精选', 'sakurairo'); ?></span>
-                                                <?php endif; ?>
-                                            </a>
-                                            <div class="iro-shelf-label">
-                                                <h2 data-iro-book-title><?php echo esc_html($book['title']); ?></h2>
-                                                <?php if ($book['author']) : ?><p><?php echo esc_html($book['author']); ?></p><?php endif; ?>
-                                                <?php if ($book['rating']) : ?>
-                                                    <span class="iro-stars" style="--rating:<?php echo esc_attr((string) $book['rating']); ?>" aria-label="<?php echo esc_attr(sprintf(__('博主评分 %s / 5', 'sakurairo'), $book['rating'])); ?>">★★★★★</span>
-                                                <?php endif; ?>
-                                                <?php if ($book['status'] === 'reading' && $book['progress'] !== null) : ?>
-                                                    <span class="iro-shelf-progress" style="--progress:<?php echo (int) $book['progress']; ?>%" title="<?php echo esc_attr($book['progress'] . '%'); ?>"><i></i></span>
-                                                <?php endif; ?>
-                                            </div>
-                                            <details class="iro-shelf-details" id="iro-book-details-<?php echo (int) $book['id']; ?>" data-iro-details>
-                                                <summary><?php esc_html_e('详情', 'sakurairo'); ?></summary>
-                                                <?php get_template_part('user/bookshelf-details', null, $book); ?>
-                                            </details>
-                                        </li>
-                                    <?php endforeach; ?>
-                                </ol>
+                                                </a>
+                                                <div class="iro-shelf-label">
+                                                    <h2 data-iro-book-title><?php echo esc_html($book['title']); ?></h2>
+                                                    <?php if ($book['author']) : ?><p><?php echo esc_html($book['author']); ?></p><?php endif; ?>
+                                                    <?php if ($book['rating']) : ?>
+                                                        <span class="iro-stars" style="--rating:<?php echo esc_attr((string) $book['rating']); ?>" aria-label="<?php echo esc_attr(sprintf(__('博主评分 %s / 5', 'sakurairo'), $book['rating'])); ?>">★★★★★</span>
+                                                    <?php endif; ?>
+                                                    <?php if ($book['status'] === 'reading' && $book['progress'] !== null) : ?>
+                                                        <span class="iro-shelf-progress" style="--progress:<?php echo (int) $book['progress']; ?>%" title="<?php echo esc_attr($book['progress'] . '%'); ?>"><i></i></span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <details class="iro-shelf-details" id="iro-book-details-<?php echo (int) $book['id']; ?>" data-iro-details>
+                                                    <summary><?php esc_html_e('详情', 'sakurairo'); ?></summary>
+                                                    <?php get_template_part('user/bookshelf-details', null, $book); ?>
+                                                </details>
+                                            </li>
+                                        <?php endforeach; ?>
+                                    </ol>
+                                    <div class="iro-shelf-plank" aria-hidden="true"></div>
+                                </div>
                                 <button type="button" class="iro-shelf-nav iro-shelf-prev" data-iro-step="-1" hidden aria-label="<?php esc_attr_e('上一本', 'sakurairo'); ?>"><span aria-hidden="true">‹</span></button>
                                 <button type="button" class="iro-shelf-nav iro-shelf-next" data-iro-step="1" hidden aria-label="<?php esc_attr_e('下一本', 'sakurairo'); ?>"><span aria-hidden="true">›</span></button>
                                 <span class="iro-shelf-position" data-iro-position aria-live="polite" hidden></span>
