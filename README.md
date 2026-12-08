@@ -12,9 +12,13 @@
 ![GitHub code size in bytes](https://img.shields.io/github/languages/code-size/xiaoluobo58/Re-Sakurairo?style=for-the-badge&logo=appveyor)
 [![jsDelivr hits (GitHub)](https://img.shields.io/jsdelivr/gh/hm/xiaoluobo58/Re-Sakurairo?color=red&logo=jsdelivr&logoColor=red&style=for-the-badge)](https://www.jsdelivr.com/package/gh/xiaoluobo58/Re-Sakurairo)
 
-## 版本简介：
-
-[![image](https://s.nmxc.ltd/sakurairo_vision/@3.0/readme/cn.webp)](https://github.com/xiaoluobo58/Re-Sakurairo/releases)
+## 你们这项目与原Sakurairo比起来有何不同？
+- 重构了说说系统！UI与体验更加现代化，像发推特和QQ空间一样在你的博客上发布说说吧~
+- 新增「书架页面模板」，支持自动同步诸如NeoDB之类平台的书单，你现在可以在博客上分享你的书单了~
+- 更加频繁的维护
+- 更多功能更新！
+- 大幅删减了原项目之石山代码
+- 修复了若干上游未修复之安全漏洞
 
 ## 下载及使用相关：
 
@@ -31,7 +35,11 @@
 
 ## 项目待办：
 
-- [ ] 重构说说系统
+- [x] 重构说说系统
+- [x] 合并上游自动关闭之实用PR
+- [x] “书架”模板开发
+- [ ] “留言板”模板开发
+- [ ] 修复评论区QQ头像之支持
 
 
 ## 主题贡献：
