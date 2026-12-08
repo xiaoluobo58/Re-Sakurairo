@@ -1,7 +1,5 @@
 **简体中文** | [繁體中文](README_tw.md) | [English](README_en.md) | [日本語](README_ja.md)
 
-[![image](https://s.nmxc.ltd/sakurairo_vision/@3.0/readme/banner-cn.webp)](https://github.com/xiaoluobo58/Re-Sakurairo)
-
 <h1 align="left">Re: Sakurairo 从零开始的Sakura主题</h1>
 
 
