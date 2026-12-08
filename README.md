@@ -20,7 +20,27 @@
 - 大幅删减了原项目之石山代码
 - 修复了若干上游未修复之安全漏洞
 
-## 下载及使用相关：
+## 项目待办：
+
+- [x] 重构说说系统
+- [x] 合并上游自动关闭之实用PR
+- [x] “书架”模板开发
+- [ ] “留言板”模板开发
+- [ ] 修复评论区QQ头像之支持
+- [ ] 拓展评论区表情包系统
+- [ ] 重构B站等级系统
+
+## 做出贡献
+
+我们非常欢迎你的贡献！如果你有什么好点子，请提出[Issue](https://github.com/xiaoluobo58/Re-Sakurairo/issues/new/choose)。如果你能帮助我们开发待办项目中的功能，我们将感激不尽~
+
+## 主题贡献：
+
+感谢Sakura V3以及原Sakurairo项目维护者做出的贡献！
+
+## 主题说明：
+
+### 下载及使用相关：
 
 - 正式版请查看 [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases)，开发版可下载 [main 分支 ZIP](https://github.com/xiaoluobo58/Re-Sakurairo/archive/refs/heads/main.zip)。
 
@@ -32,21 +52,6 @@
 
 - 在确认你遇到的现象确实是一个 Bug 后，请在 [Issues](https://github.com/xiaoluobo58/Re-Sakurairo/issues/new/choose) 提交问题，并为该问题尽可能的描述清楚，
 按照提供的 issue 模板进行填写，谢谢配合。
-
-## 项目待办：
-
-- [x] 重构说说系统
-- [x] 合并上游自动关闭之实用PR
-- [x] “书架”模板开发
-- [ ] “留言板”模板开发
-- [ ] 修复评论区QQ头像之支持
-
-
-## 主题贡献：
-
-感谢Sakura V3以及原Sakurairo项目维护者做出的贡献！
-
-## 主题说明：
 
 ### 开源相关：
 
