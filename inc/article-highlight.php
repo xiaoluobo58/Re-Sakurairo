@@ -231,7 +231,7 @@ function get_image_theme_color($input) {
                  . (isset($parsed_url['fragment']) ? '#' . $parsed_url['fragment'] : '');
 
         error_log('编码结果为' . $input);
-        $remote_response = wp_remote_get(esc_url_raw($input), array('timeout' => 10));
+        $remote_response = wp_safe_remote_get(esc_url_raw($input), array('timeout' => 10));
         if (is_wp_error($remote_response) || wp_remote_retrieve_response_code($remote_response) !== 200) {
             error_log('远程获取图片失败');
             return false;
