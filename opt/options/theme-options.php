@@ -3370,16 +3370,38 @@ $project_support_link = sprintf(
       ),
 
       array(
+        'id' => 'qq_nickname_api',
+        'type' => 'text',
+        'title' => __('QQ 昵称 API', 'sakurairo_csf'),
+        // Preserve query separators and percent-encoded keys. The field escapes its value on output.
+        'sanitize' => static fn($value) => is_string($value) ? trim($value) : '',
+        'desc' => __('填写返回 JSON 的 HTTPS 地址，用 {qq} 代表 QQ 号，例如 https://api.example.com/user?qq={qq}。服务器会向该接口发送 QQ 号，请只使用可信服务。留空或查询失败时显示“QQ用户”，头像和邮箱仍可用。', 'sakurairo_csf'),
+        'validate' => function ($value) {
+          if (!is_string($value) || (trim($value) !== '' && !\Sakura\API\QQ::nickname_url($value, '10001'))) {
+            return __('请填写包含 {qq} 的有效 HTTPS 地址，或留空。', 'sakurairo_csf');
+          }
+        },
+        'default' => '',
+      ),
+
+      array(
+        'id' => 'qq_nickname_path',
+        'type' => 'text',
+        'title' => __('昵称字段路径', 'sakurairo_csf'),
+        'desc' => __('例如 data.nickname。留空时自动查找 name、nickname、nick 及 data 下的同名字段。', 'sakurairo_csf'),
+        'dependency' => array('qq_nickname_api', '!=', ''),
+        'default' => '',
+      ),
+
+      array(
         'id' => 'qq_avatar_link',
         'type' => 'select',
-        'title' => __('QQ Avatar Link Encryption','sakurairo_csf'),
+        'title' => __('QQ 头像显示方式', 'sakurairo_csf'),
         'options' => array(
-          'off' => __('Off','sakurairo_csf'),
-          'type_1' => __('Redirect (low security)','sakurairo_csf'),
-          'type_2' => __('Get avatar data in the backend (medium security)','sakurairo_csf'),
-          'type_3' => __('Parse avatar interface in the backend (high security, slow)','sakurairo_csf'),
+          'proxy' => __('站内代理（通过评论 ID 获取，缓存 7 天）', 'sakurairo_csf'),
+          'direct' => __('腾讯直链（头像地址会公开 QQ 号）', 'sakurairo_csf'),
         ),
-        'default' => 'off'
+        'default' => 'proxy'
       ),
 
       array(

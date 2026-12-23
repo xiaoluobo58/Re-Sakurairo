@@ -208,7 +208,7 @@ if(!function_exists('siren_ajax_comment_callback')) {
         siren_ajax_comment_err(__('Comment submission failed. Please try again.', 'sakurairo'));
       }
       $user = wp_get_current_user();
-      do_action('set_comment_cookies', $comment, $user);
+      do_action('set_comment_cookies', $comment, $user, isset($_POST['wp-comment-cookies-consent']));
       $GLOBALS['comment'] = $comment; //根据你的评论结构自行修改，如使用默认主题则无需修改
       ?>
       <li <?php comment_class(); ?> id="comment-<?php echo esc_attr(comment_ID()); ?>">
@@ -216,12 +216,12 @@ if(!function_exists('siren_ajax_comment_callback')) {
           <div class="comment-arrow">
             <div class="main shadow">
                 <div class="profile">
-                  <a href="<?php comment_author_url(); ?>"><?php echo get_avatar( $comment->comment_author_email, 80, '', get_comment_author() ); ?></a>
+                  <a href="<?php comment_author_url(); ?>"><?php echo get_avatar( $comment, 80, '', get_comment_author() ); ?></a>
                 </div>
                 <div class="commentinfo">
                   <section class="commeta">
                     <div class="left">
-                      <h4 class="author"><a href="<?php comment_author_url(); ?>"><?php echo get_avatar( $comment->comment_author_email, 80, '', get_comment_author() ); ?><?php comment_author(); ?> <span class="isauthor" title="<?php esc_attr_e('Author', 'sakurairo'); ?>"></span></a></h4>
+                      <h4 class="author"><a href="<?php comment_author_url(); ?>"><?php echo get_avatar( $comment, 80, '', get_comment_author() ); ?><?php comment_author(); ?> <span class="isauthor" title="<?php esc_attr_e('Author', 'sakurairo'); ?>"></span></a></h4>
                     </div>
                     <div class="right">
                       <div class="info"><time datetime="<?php comment_date('Y-m-d'); ?>"><?php echo poi_time_since(strtotime($comment->comment_date), true );//comment_date(get_option('date_format')); ?></time></div>

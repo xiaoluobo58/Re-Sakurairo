@@ -176,6 +176,7 @@
                     this.removeCaptcha(entry);
                     entry.panel.replaceChildren(template.content);
                     this.restore(entry);
+                    entry.panel.dispatchEvent(new CustomEvent('iro:comment-form', { bubbles: true }));
                     this.initCaptcha(entry);
                 }
                 entry.page = data.page;

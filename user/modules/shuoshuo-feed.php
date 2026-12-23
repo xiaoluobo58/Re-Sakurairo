@@ -97,6 +97,8 @@ function iro_shuoshuo_comment_form($post_id) {
     $extra .= '</div>';
 
     if (!is_user_logged_in()) {
+        $extra .= '<input type="hidden" name="new_field_qq" value="">';
+        $extra .= '<span class="iro-qq-preview">' . esc_html__('昵称栏可输入 QQ 号', 'sakurairo') . ' <img data-qq-avatar hidden width="32" height="32" alt=""></span>';
         $captcha = iro_opt('comment_captcha_select', 'off');
         if ('iro_captcha' === $captcha) {
             $extra .= '<div class="iro-shuoshuo-captcha" data-iro-captcha="' . esc_url(rest_url('sakura/v1/captcha/create')) . '">';

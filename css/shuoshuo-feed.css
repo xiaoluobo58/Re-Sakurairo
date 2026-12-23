@@ -124,6 +124,8 @@ body.dark .iro-shuoshuo-feed :is(.iro-shuoshuo-status, .iro-shuoshuo-form-status
 .iro-shuoshuo-feed .iro-shuoshuo-form > * { min-width: 0; max-width: 100%; }
 .iro-shuoshuo-feed .iro-shuoshuo-form > p { flex-basis: 100%; margin: 0; color: var(--shuoshuo-muted); font-size: 12px; line-height: 1.7; }
 .iro-shuoshuo-feed .iro-shuoshuo-form :is(.comment-form-author, .comment-form-email, .comment-form-url) { flex: 1 1 160px; }
+.iro-shuoshuo-feed .iro-qq-preview { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--shuoshuo-muted); }
+.iro-shuoshuo-feed .iro-qq-preview img { width: 32px; height: 32px; border-radius: 50%; }
 .iro-shuoshuo-feed .iro-shuoshuo-form label { display: block; margin: 0 0 6px; color: var(--shuoshuo-muted); font-size: 12px; }
 .iro-shuoshuo-feed .iro-shuoshuo-form :is(input[type="text"], input[type="email"], input[type="url"], textarea) { display: block; float: none; width: 100%; min-width: 0; max-width: 100%; margin: 0; padding: 10px 12px; border: 1px solid var(--shuoshuo-line); border-radius: 8px; background: var(--shuoshuo-surface); color: var(--shuoshuo-text); box-shadow: none; font: inherit; font-size: 13px; line-height: 1.7; }
 .iro-shuoshuo-feed .iro-shuoshuo-form textarea { min-height: 120px; resize: vertical; }

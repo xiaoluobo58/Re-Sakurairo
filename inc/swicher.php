@@ -50,6 +50,9 @@ function font_end_js_control()
         'language' => esc_js(str_replace('-', '_', get_locale())),
         'captcha_endpoint' => rest_url('sakura/v1/captcha/create'),
         'qq_api_url' => rest_url('sakura/v1/qqinfo/json'),
+        'qq_nickname_enabled' => (bool) iro_opt('qq_nickname_api', ''),
+        'qq_fallback_name' => \Sakura\API\QQ::FALLBACK_NAME,
+        'qq_avatar_url' => \Sakura\API\QQ::AVATAR_URL,
         'order' => get_option('comment_order'), // ajax comments
         'formpostion' => 'bottom', // ajax comments 默认为bottom，如果你的表单在顶部则设置为top。
         'api' => esc_url_raw(rest_url()),

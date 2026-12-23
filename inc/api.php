@@ -56,18 +56,19 @@ add_action('rest_api_init', function () {
     //     'callback' => 'update_database',
     //     'permission_callback'=>'__return_true'
     // ));
-    register_rest_route('sakura/v1', '/qqinfo/json', array(
+    register_rest_route('sakura/v1', '/qqinfo/json', [
         'methods' => 'GET',
         'callback' => 'get_qq_info',
-        'permission_callback' => '__return_true'
-    )
-    );
-    register_rest_route('sakura/v1', '/qqinfo/avatar', array(
+        'permission_callback' => 'sakura_verify_rest_request_nonce',
+        'args' => ['qq' => ['type' => 'string', 'required' => true]],
+    ]);
+    register_rest_route('sakura/v1', '/qqinfo/avatar', [
         'methods' => 'GET',
-        'callback' => 'get_qq_avatar',
-        'permission_callback' => '__return_true'
-    )
-    );
+        'callback' => [QQ::class, 'avatar_response'],
+        'permission_callback' => '__return_true', // The callback checks visibility before reading any cached image.
+        'args' => ['comment_id' => ['type' => 'integer', 'required' => true, 'minimum' => 1]],
+    ]);
+    add_filter('rest_pre_serve_request', [QQ::class, 'serve_avatar'], 10, 3);
     register_rest_route('sakura/v1', '/bangumi/bilibili', array(
         'methods' => 'POST',
         'callback' => 'bgm_bilibili',
@@ -334,66 +335,10 @@ function cache_search_json(WP_REST_Request $request)
     return $result;
 }
 
-/**
- * QQ info
- * https://sakura.2heng.xin/wp-json/sakura/v1/qqinfo/json
- */
 function get_qq_info(WP_REST_Request $request)
 {
-    if (!sakura_verify_rest_request_nonce($request)) {
-        $output = array(
-            'status' => 403,
-            'success' => false,
-            'message' => 'Unauthorized client.'
-        );
-    } else {
-        $qq = sanitize_text_field($request->get_param('qq'));
-        if (empty($qq)) {
-            $output = array(
-                'status' => 400,
-                'success' => false,
-                'message' => 'Bad Request'
-            );
-        } else {
-            $output = QQ::get_qq_info($qq);
-        }
-    }
-
-    $result = new WP_REST_Response($output, $output['status']);
-    $result->set_headers(array('Content-Type' => 'application/json'));
-    return $result;
-}
-
-/**
- * QQ头像链接解密
- * https://sakura.2heng.xin/wp-json/sakura/v1/qqinfo/avatar
- */
-function get_qq_avatar(WP_REST_Request $request)
-{
-    $encrypted = sanitize_text_field($request->get_param('qq'));
-    if (empty($encrypted)) {
-        return new WP_REST_Response(array('status' => 400, 'message' => 'Missing qq parameter'), 400);
-    }
-    $imgurl = QQ::get_qq_avatar($encrypted);
-    if (!$imgurl) {
-        return new WP_REST_Response(array('status' => 404, 'message' => 'Avatar not found'), 404);
-    }
-    if (iro_opt('qq_avatar_link') == 'type_2') {
-        $imgdata = wp_remote_retrieve_body(wp_remote_get(esc_url_raw($imgurl)));
-        if (empty($imgdata)) {
-            return new WP_REST_Response(array('status' => 500, 'message' => 'Failed to fetch avatar'), 500);
-        }
-        // 二进制数据需直接输出，避免 REST 框架 JSON 编码导致响应损坏
-        header('Content-Type: image/jpeg');
-        header('Cache-Control: max-age=86400');
-        echo $imgdata;
-        exit;
-    } else {
-        $response = new WP_REST_Response();
-        $response->set_status(302);
-        $response->header('Location', esc_url_raw($imgurl));
-    }
-    return $response;
+    $output = QQ::get_qq_info($request->get_param('qq'));
+    return new WP_REST_Response($output, $output['status'], ['Cache-Control' => 'no-store']);
 }
 
 function bgm_bangumi(WP_REST_Request $request)

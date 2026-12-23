@@ -8,6 +8,8 @@
  * @package iro
  */
 
+use Sakura\API\QQ;
+
 include_once('inc/classes/IpLocation.php');
 
 define('IRO_VERSION', wp_get_theme(get_template())->get('Version'));
@@ -22,6 +24,16 @@ function check_php_version($preset_version)
     $current_version = phpversion();
     return version_compare($current_version, $preset_version, '>=') ? true : false;
 }
+
+// Normalize legacy values for both the settings UI and rendering, including restored backups.
+add_filter('option_iro_options', function ($options) {
+    $modes = ['off' => 'direct', 'type_1' => 'proxy', 'type_2' => 'proxy', 'type_3' => 'proxy', 'ptlogin2' => 'proxy'];
+    $mode = $options['qq_avatar_link'] ?? null;
+    if (is_string($mode) && isset($modes[$mode])) {
+        $options['qq_avatar_link'] = $modes[$mode];
+    }
+    return $options;
+});
 
 //Option-Framework
 
@@ -563,6 +575,10 @@ function sakura_scripts()
             ? filemtime(get_template_directory() . $app_script)
             : IRO_VERSION;
         wp_enqueue_script('app', $core_lib_basepath . $app_script, array('polyfills'), $app_version, true);
+        if (!is_user_logged_in() && (is_singular() || iro_opt('poi_pjax', true))) {
+            $qq_script = '/js/qq-comments.js';
+            wp_enqueue_script('iro-qq-comments', get_template_directory_uri() . $qq_script, ['app'], filemtime(get_template_directory() . $qq_script), true);
+        }
         if (!is_home()) {
             //非主页的资源
             $page_script = '/js/page.js';
@@ -722,13 +738,13 @@ if (!function_exists('akina_comment_format')) {
                 <div class="comment-arrow">
                     <div class="main shadow">
                         <div class="profile">
-                            <a href="<?php comment_author_url(); ?>" target="_blank" rel="nofollow"><?php echo str_replace('src=', 'src="' . iro_opt('load_in_svg') . '" onerror="imgError(this,1)" data-src=', get_avatar($comment->comment_author_email, 80, '', get_comment_author(), array('class' => array('lazyload')))); ?></a>
+                            <a href="<?php comment_author_url(); ?>" target="_blank" rel="nofollow"><?php echo str_replace('src=', 'src="' . iro_opt('load_in_svg') . '" onerror="imgError(this,1)" data-src=', get_avatar($comment, 80, '', get_comment_author(), array('class' => array('lazyload')))); ?></a>
                         </div>
                         <div class="commentinfo">
                             <section class="commeta">
                                 <div class="left">
                                     <h4 class="author">
-                                        <a href="<?php comment_author_url(); ?>" target="_blank" rel="nofollow"><?php echo get_avatar($comment->comment_author_email, 24, '', get_comment_author()); ?>
+                                        <a href="<?php comment_author_url(); ?>" target="_blank" rel="nofollow"><?php echo get_avatar($comment, 24, '', get_comment_author()); ?>
                                             <span class="bb-comment isauthor" title="<?php _e('Author', 'sakurairo'); ?>"><?php _e('Blogger', 'sakurairo'); /*博主*/?></span>
                                             <?php comment_author(); ?><?php echo get_author_class($comment->comment_author_email, $comment->user_id); ?>
                                         </a>
@@ -1319,7 +1335,7 @@ function comment_mail_notify($comment_id)
                 
                 <!-- 内容区 -->
                 <div style="padding: 20px;">
-                    <p style="font-size: 16px; margin-top: 0;">' . $dear . ' <strong>' . trim($parent->comment_author) . '</strong>：</p>
+                    <p style="font-size: 16px; margin-top: 0;">' . $dear . ' <strong>' . esc_html(get_comment_author($parent)) . '</strong>：</p>
                     <p style="font-size: 16px;">' . $new_reply . ' <a href="' . home_url() . '" style="color: ' . $theme_color . '; text-decoration: none; font-weight: bold;">' . get_option("blogname") . '</a> ' . $new_reply_2 . '</p>
                     
                     <!-- 您的评论 -->
@@ -1329,7 +1345,7 @@ function comment_mail_notify($comment_id)
                     </div>
                     
                     <!-- 回复评论 -->
-                    <p style="font-size: 14px;"><strong style="color: ' . $theme_color . ';">' . trim($comment->comment_author) . '</strong>' . $reply_to_you . '</p>
+                    <p style="font-size: 14px;"><strong style="color: ' . $theme_color . ';">' . esc_html(get_comment_author($comment)) . '</strong>' . $reply_to_you . '</p>
                     <div style="margin: 15px 0; padding: 15px; background-color: #f0f8ff; border-left: 4px solid ' . $theme_color . '; border-radius: 4px;">
                         <p style="margin: 0; font-size: 15px;">' . $reply_text . '</p>
                     </div>
@@ -2144,13 +2160,39 @@ add_filter('the_content', 'html_tag_parser'); //替换文章关键词
 /*
  * QQ 评论
  */
-// 数据库插入评论表单的qq字段
-add_action('wp_insert_comment', 'sql_insert_qq_field', 10, 2);
-function sql_insert_qq_field($comment_ID, $commmentdata)
-{
-    $qq = isset($_POST['new_field_qq']) ? $_POST['new_field_qq'] : false;
-    update_comment_meta($comment_ID, 'new_field_qq', $qq); // new_field_qq 是表单name值，也是存储在数据库里的字段名字
-}
+// Save the existing meta key with the comment, even if the nickname service is offline.
+add_filter('preprocess_comment', function ($data) {
+    if (!empty($data['user_id']) || !isset($_POST['new_field_qq'])) {
+        return $data;
+    }
+    $author = trim($data['comment_author'] ?? '');
+    $qq = QQ::number(wp_unslash($_POST['new_field_qq']));
+    // Enter/submit and non-JS submissions may precede the nickname field's blur event.
+    $qq = QQ::number($author) ?: $qq;
+    if ($qq) {
+        $data['comment_meta']['new_field_qq'] = $qq;
+        if ($author === '' || str_contains($author, $qq)) {
+            $data['comment_author'] = QQ::FALLBACK_NAME;
+        }
+    }
+    return $data;
+});
+
+// Keep original names, masking only missing names and QQ numbers on historical comments.
+add_filter('get_comment_author', function ($name, $id, $comment) {
+    return $comment instanceof WP_Comment ? QQ::display_name($name, $comment) : $name;
+}, 10, 3);
+// Core's REST controller reads comment_author directly. Keep raw values available for editing.
+add_filter('rest_prepare_comment', function ($response, $comment, $request) {
+    $data = $response->get_data();
+    if ($request['context'] !== 'edit' && isset($data['author_name'])) {
+        $data['author_name'] = QQ::display_name($data['author_name'], $comment);
+        $response->set_data($data);
+    }
+    return $response;
+}, 10, 3);
+add_filter('pre_get_avatar_data', [QQ::class, 'avatar_data'], 10, 2);
+
 // 后台评论中显示qq字段
 add_filter('manage_edit-comments_columns', 'add_comments_columns');
 add_action('manage_comments_custom_column', 'output_comments_qq_columns', 10, 2);
@@ -2163,53 +2205,9 @@ function output_comments_qq_columns($column_name, $comment_id)
 {
     switch ($column_name) {
         case "new_field_qq":
-            // 这是输出值，可以拿来在前端输出，这里已经在钩子manage_comments_custom_column上输出了
-            echo get_comment_meta($comment_id, 'new_field_qq', true);
+            echo esc_html(QQ::number(get_comment_meta($comment_id, 'new_field_qq', true)));
             break;
     }
-}
-/**
- * 头像调用路径
- */
-add_filter('get_avatar', 'change_avatar', 10, 3);
-function change_avatar($avatar)
-{
-    global $comment, $sakura_privkey;
-    if ($comment && get_comment_meta($comment->comment_ID, 'new_field_qq', true)) {
-        $qq_number = get_comment_meta($comment->comment_ID, 'new_field_qq', true);
-        $qq_number = sanitize_text_field($qq_number);
-        if (iro_opt('qq_avatar_link') == 'off') {
-            return '<img src="https://q2.qlogo.cn/headimg_dl?dst_uin=' . esc_attr($qq_number) . '&spec=100" class="lazyload avatar avatar-24 photo" alt="😀" width="24" height="24" onerror="imgError(this,1)">';
-        }
-        if (iro_opt('qq_avatar_link') == 'type_3') {
-            $qqavatar = wp_remote_retrieve_body(wp_remote_get('https://ptlogin2.qq.com/getface?appid=1006102&imgtype=3&uin=' . urlencode($qq_number)));
-            preg_match('/:\"([^\"]*)\"/i', $qqavatar, $matches);
-            $avatar_url = isset($matches[1]) ? esc_url($matches[1]) : '';
-            if (empty($avatar_url)) {
-                return $avatar;
-            }
-            return '<img src="' . $avatar_url . '" class="lazyload avatar avatar-24 photo" alt="😀" width="24" height="24" onerror="imgError(this,1)">';
-        }
-        
-        // Ensure $sakura_privkey is defined and not null
-        if (isset($sakura_privkey) && !is_null($sakura_privkey)) {
-            // 生成一个合适长度的初始化向量
-            $iv_length = openssl_cipher_iv_length('aes-128-cbc');
-            $iv = openssl_random_pseudo_bytes($iv_length);
-            
-            // 加密数据
-            $encrypted = openssl_encrypt($qq_number, 'aes-128-cbc', $sakura_privkey, 0, $iv);
-            
-            // 将初始化向量和加密数据一起编码
-            $encrypted = urlencode(base64_encode($iv . $encrypted));
-            
-            return '<img src="' . esc_url(rest_url("sakura/v1/qqinfo/avatar") . '?qq=' . $encrypted) . '" class="lazyload avatar avatar-24 photo" alt="😀" width="24" height="24" onerror="imgError(this,1)">';
-        } else {
-            // Handle the case where $sakura_privkey is not set or is null
-            return $avatar;
-        }
-    }
-    return $avatar;
 }
 
 //生成随机链接，防止浏览器缓存策略

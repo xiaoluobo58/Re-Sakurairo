@@ -24,8 +24,8 @@ EOS;
                     "title" => get_the_title($comment->comment_post_ID),
                     "comments" => "",
                     "text" => \sakurairo_comment_is_private($comment)
-                        ? $comment->comment_author . ": " . __('The comment is private', 'sakurairo')
-                        : str_replace($vowels, ' ', preg_replace($regex, ' ', $comment->comment_author . "：" . $comment->comment_content))
+                        ? get_comment_author($comment) . ": " . __('The comment is private', 'sakurairo')
+                        : str_replace($vowels, ' ', preg_replace($regex, ' ', get_comment_author($comment) . "：" . $comment->comment_content))
                 );
             }
         }
