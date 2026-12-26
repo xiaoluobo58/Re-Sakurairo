@@ -1,0 +1,14 @@
+{
+    "stable": {
+        "tag": "v3.3.0",
+        "prerelease": false,
+        "asset": "Re-Sakurairo-v3.3.0.zip",
+        "sha256": "a86c15afae2f0239a5be16abf728bcd80f4e6925644475108bd33f6809283a3b"
+    },
+    "preview": {
+        "tag": "v3.4.0-rc.2",
+        "prerelease": true,
+        "asset": "Re-Sakurairo-v3.4.0-rc.2-fixed.zip",
+        "sha256": "9633fcd337691c848c38b39682634d2cc4808cbd276c4c6e457834dd5d6aaef6"
+    }
+}
