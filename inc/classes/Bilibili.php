@@ -48,6 +48,7 @@ class Bilibili
 
     public function get_bgm_items($page = 1)
     {
+        $page = max(1, (int) $page);
         $resp = $this->fetch_api(1, $page);
         $code = $resp['code'] ?? -1;
         switch ($code) {
@@ -55,9 +56,10 @@ class Bilibili
                 return "<div>" . __('Backend error', 'sakurairo') . "</div>";
             case 0: {
                     $bgm = is_array($resp['data'] ?? null) ? $resp['data'] : array();
-                    $totalpage = ((int) ($bgm['total'] ?? 0)) / 15;
-                    if ($totalpage - $page < 0) {
-                        $next = "<span>"  . __('Following ', 'sakurairo') . $bgm["total"] . __(' anime.', 'sakurairo') . "</span>";
+                    $total = max(0, (int) ($bgm['total'] ?? 0));
+                    $totalpage = $total > 0 ? (int) ceil($total / 15) : 1;
+                    if ($page >= $totalpage) {
+                        $next = "<span>"  . __('Following ', 'sakurairo') . $total . __(' anime.', 'sakurairo') . "</span>";
                     } else {
                         $next = Bilibili::anchor_pagination_next(add_query_arg(array(
                             'page' => ++$page,
@@ -76,19 +78,23 @@ class Bilibili
             case 53013: //用户隐私设置未公开
                 //TODO:制作错误页面
                 return "<div>" . __('The author seems to have hidden their bangumi list.', 'sakurairo') . "</div>";
+            default:
+                return "<div>" . __('Backend error', 'sakurairo') . "</div>";
         }
     }
 
     public function get_bfv_items($page = 1)
     {
+        $page = max(1, (int) $page);
         $resp = $this->fetch_api(2, $page);
         $code = $resp['code'] ?? -1;
         switch ($code) {
             case 0: {
                     $bgm = is_array($resp['data'] ?? null) ? $resp['data'] : array();
-                    $totalpage = ((int) ($bgm['total'] ?? 0)) / 15;
-                    if ($totalpage - $page < 0) {
-                        $next = '<span>共追剧' . $bgm["total"] . '部，继续加油吧！٩(ˊᗜˋ*)و</span>';
+                    $total = max(0, (int) ($bgm['total'] ?? 0));
+                    $totalpage = $total > 0 ? (int) ceil($total / 15) : 1;
+                    if ($page >= $totalpage) {
+                        $next = '<span>共追剧' . $total . '部，继续加油吧！٩(ˊᗜˋ*)و</span>';
                     } else {
                         $next = Bilibili::anchor_pagination_next(add_query_arg(array(
                             'page' => ++$page,
@@ -104,6 +110,12 @@ class Bilibili
                     $html .= '<br><div id="template-pagination">' . $next . '</div>';
                     return $html;
                 }
+            case -1:
+                return "<div>" . __('Backend error', 'sakurairo') . "</div>";
+            case 53013:
+                return "<div>" . __('The author seems to have hidden their bangumi list.', 'sakurairo') . "</div>";
+            default:
+                return "<div>" . __('Backend error', 'sakurairo') . "</div>";
         }
     }
     private static function anchor_pagination_next(string $href)

@@ -861,10 +861,22 @@ function set_post_views()
     $post_id = intval($post->ID);
     if (!$post_id)
         return;
-    $views = (int) get_post_meta($post_id, 'views', true);
-    if (!update_post_meta($post_id, 'views', ($views + 1))) {
-        add_post_meta($post_id, 'views', 1, true);
+    global $wpdb;
+    $meta_key = 'views';
+
+    // Insert the first value atomically. If another request won the race,
+    // increment the existing row directly instead of doing a lost
+    // read-modify-write update.
+    if (add_post_meta($post_id, $meta_key, 1, true)) {
+        return;
     }
+    $wpdb->query($wpdb->prepare(
+        "UPDATE {$wpdb->postmeta}
+         SET meta_value = CAST(meta_value AS UNSIGNED) + 1
+         WHERE post_id = %d AND meta_key = %s",
+        $post_id,
+        $meta_key
+    ));
 }
 
 add_action('get_header', 'set_post_views');
@@ -930,7 +942,7 @@ function get_the_link_items($id = null)
             }
             
             // 获取链接状态
-            $link_status = get_post_meta($bookmark->link_id, '_link_check_status', true);
+            $link_status = sakurairo_get_link_meta($bookmark->link_id, '_link_check_status', '');
             $status_class = '';
             if ($link_status === 'success') {
                 $status_class = 'link-status-success';
@@ -1792,7 +1804,7 @@ require_once __DIR__ . '/inc/word-stat.php';
 function count_post_words($post_ID)
 {
     $post = get_post($post_ID);
-    if (!in_array($post->post_type, ['post', 'shuoshuo'])) {
+    if (!$post || !in_array($post->post_type, ['post', 'shuoshuo'], true)) {
         return;
     }
     $content = $post->post_content;
@@ -3791,6 +3803,58 @@ add_action('save_post', function($post_id){
 /*
  * 友情链接提交功能
  */
+
+/**
+ * Store metadata for a wp_links row without pretending that link IDs are
+ * post IDs. WordPress has no native link-meta API, so keep the small metadata
+ * payload in a non-autoloaded option keyed by the link ID.
+ */
+function sakurairo_get_link_meta($link_id, $key = null, $default = '') {
+    $link_id = absint($link_id);
+    if (!$link_id) {
+        return $default;
+    }
+
+    $meta = get_option('sakurairo_link_meta_' . $link_id, array());
+    if (!is_array($meta)) {
+        $meta = array();
+    }
+    if ($key === null) {
+        return $meta;
+    }
+    return array_key_exists($key, $meta) ? $meta[$key] : $default;
+}
+
+function sakurairo_update_link_meta($link_id, $key, $value) {
+    $link_id = absint($link_id);
+    if (!$link_id || $key === '') {
+        return false;
+    }
+
+    $meta = sakurairo_get_link_meta($link_id);
+    $meta[$key] = $value;
+    return update_option('sakurairo_link_meta_' . $link_id, $meta, false);
+}
+
+function sakurairo_delete_link_meta($link_id, $key = null) {
+    $link_id = absint($link_id);
+    if (!$link_id) {
+        return false;
+    }
+
+    $option_name = 'sakurairo_link_meta_' . $link_id;
+    if ($key === null) {
+        return delete_option($option_name);
+    }
+
+    $meta = sakurairo_get_link_meta($link_id);
+    if (!array_key_exists($key, $meta)) {
+        return false;
+    }
+    unset($meta[$key]);
+    return update_option($option_name, $meta, false);
+}
+
 function sakurairo_link_submission_handler() {
     // 确保所有错误和输出都不会干扰JSON响应
     try {
@@ -3919,7 +3983,8 @@ function sakurairo_link_submission_handler() {
             'link_description' => $site_description,
             'link_image' => $site_image,
             'link_target' => '_blank',
-            'link_owner' => $contact_email,
+            // link_owner is a numeric WordPress user ID, not a contact email.
+            'link_owner' => 0,
             'link_rating' => 0,
             'link_visible' => 'N', // 默认不可见（待审核）
             'link_rel' => 'friend',
@@ -3930,9 +3995,9 @@ function sakurairo_link_submission_handler() {
         // 保存链接
         if (function_exists('wp_insert_link')) {
             // 直接插入（需要管理员审核）
-            $link_id = wp_insert_link($link_data);
+            $link_id = wp_insert_link($link_data, true);
             
-            if (is_wp_error($link_id)) {
+            if (is_wp_error($link_id) || !$link_id) {
                 wp_send_json_error(array('message' => __('Failed to submit link. Please try again later.', 'sakurairo')));
                 return;
             }
@@ -3960,8 +4025,9 @@ function sakurairo_link_submission_handler() {
             wp_mail($admin_email, $subject, $message);
             
             // 记录IP和提交时间，用于后续分析
-            update_post_meta($link_id, '_link_submit_ip', get_the_user_ip());
-            update_post_meta($link_id, '_link_submit_time', current_time('mysql'));
+            sakurairo_update_link_meta($link_id, '_link_contact_email', $contact_email);
+            sakurairo_update_link_meta($link_id, '_link_submit_ip', get_the_user_ip());
+            sakurairo_update_link_meta($link_id, '_link_submit_time', current_time('mysql'));
             
             wp_send_json_success(array(
                 'message' => __('Thank you! Your link has been submitted for review.', 'sakurairo')
@@ -4126,9 +4192,9 @@ function sakurairo_check_single_link_status($link) {
     $link_url = $link->link_url;
     
     // 获取上次检查状态
-    $last_check_status = get_post_meta($link_id, '_link_check_status', true);
-    $last_check_time = get_post_meta($link_id, '_link_check_time', true);
-    $failure_count = intval(get_post_meta($link_id, '_link_failure_count', true));
+    $last_check_status = sakurairo_get_link_meta($link_id, '_link_check_status', '');
+    $last_check_time = sakurairo_get_link_meta($link_id, '_link_check_time', '');
+    $failure_count = intval(sakurairo_get_link_meta($link_id, '_link_failure_count', 0));
     
     // 使用 wp_safe_remote_head 进行安全的HTTP请求检查
     // 设置较短的超时时间和用户代理，避免长时间等待
@@ -4160,19 +4226,19 @@ function sakurairo_check_single_link_status($link) {
     // 更新检查状态
     if ($is_success) {
         // 链接正常
-        update_post_meta($link_id, '_link_check_status', 'success');
-        delete_post_meta($link_id, '_link_status_code');
-        delete_post_meta($link_id, '_link_error_message');
-        update_post_meta($link_id, '_link_failure_count', 0); // 重置失败计数
+        sakurairo_update_link_meta($link_id, '_link_check_status', 'success');
+        sakurairo_delete_link_meta($link_id, '_link_status_code');
+        sakurairo_delete_link_meta($link_id, '_link_error_message');
+        sakurairo_update_link_meta($link_id, '_link_failure_count', 0); // 重置失败计数
     } else {
         // 链接异常
-        update_post_meta($link_id, '_link_check_status', 'failure');
-        update_post_meta($link_id, '_link_status_code', $status_code);
-        update_post_meta($link_id, '_link_error_message', $error_message);
+        sakurairo_update_link_meta($link_id, '_link_check_status', 'failure');
+        sakurairo_update_link_meta($link_id, '_link_status_code', $status_code);
+        sakurairo_update_link_meta($link_id, '_link_error_message', $error_message);
         
         // 增加失败计数
         $failure_count++;
-        update_post_meta($link_id, '_link_failure_count', $failure_count);
+        sakurairo_update_link_meta($link_id, '_link_failure_count', $failure_count);
         
         // 如果连续失败3次以上，发送通知邮件给管理员
         if ($failure_count == 3) { // Only notify once when the failure count reaches 3
@@ -4181,7 +4247,7 @@ function sakurairo_check_single_link_status($link) {
     }
     
     // 更新检查时间
-    update_post_meta($link_id, '_link_check_time', current_time('mysql'));
+    sakurairo_update_link_meta($link_id, '_link_check_time', current_time('mysql'));
 }
 
 /**
@@ -4255,12 +4321,11 @@ add_action('sakurairo_weekly_link_check', 'sakurairo_check_approved_links_status
  * 在主题停用时清除计划任务
  */
 function sakurairo_deactivate_link_check_cron() {
-    $timestamp = wp_next_scheduled('sakurairo_weekly_link_check');
-    if ($timestamp) {
-        wp_unschedule_event($timestamp, 'sakurairo_weekly_link_check');
-    }
+    wp_clear_scheduled_hook('sakurairo_weekly_link_check');
 }
-register_deactivation_hook(__FILE__, 'sakurairo_deactivate_link_check_cron');
+// Themes do not run plugin activation hooks. Clean up when the active theme
+// changes instead.
+add_action('switch_theme', 'sakurairo_deactivate_link_check_cron');
 
 require_once(get_template_directory() . '/inc/link-status.php'); // 友情链接状态检测
 
@@ -4542,6 +4607,7 @@ function iro_action_operator()
             break;
 
         case 'mal' :
+            $sort = 'order=5&status=7';
             switch (iro_opt('my_anime_list_sort')) {
                 case 1: // Status and Last Updated
                     $sort = 'order=16&order2=5&status=7';
@@ -4551,6 +4617,8 @@ function iro_action_operator()
                     break;
                 case 3: // Status
                     $sort = 'order=16&status=7';
+                    break;
+                default:
                     break;
             }
             $direct_url = 'https://myanimelist.net/animelist/' . (iro_opt('my_anime_list_username') ?: 'username') . '/load.json?' . $sort;

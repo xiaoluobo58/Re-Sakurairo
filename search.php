@@ -87,6 +87,7 @@ get_header(); ?>
     <?php endif; ?>
 
     <?php
+    $sticky_pinning = (bool) iro_opt('sticky_pinned_content');
     $all_results_args = array(
         'post_type' => $content_types,
         'post_status' => 'publish',
@@ -108,6 +109,15 @@ get_header(); ?>
 
     $all_results_args['post__not_in'] = array_map('intval', explode(',', iro_opt('custom_exclude_search_results')));
     //排除自定义内容id
+
+    // Sticky posts must be ordered before pagination is applied. Fetch the
+    // complete result set in this mode, reorder it, then slice the requested
+    // page below. The previous implementation only reordered the current
+    // ten-row page, so sticky posts on later pages stayed out of page one.
+    if ($sticky_pinning) {
+        $all_results_args['posts_per_page'] = -1;
+        unset($all_results_args['paged']);
+    }
 
     $all_results_query = new WP_Query($all_results_args);
 
@@ -176,10 +186,11 @@ get_header(); ?>
     </script>
 
     <?php
-    // 结果处理，排序，展示。分页在 WP_Query 层完成，避免先加载全部结果再由 PHP 截取。
+    // 结果处理，排序，展示。普通模式分页在 WP_Query 层完成。置顶模式
+    // 需要先完成全局排序，再在下方截取当前页。
     $all_results = [];
     if ($all_results_query->have_posts()) :
-        if (iro_opt('sticky_pinned_content')) {
+        if ($sticky_pinning) {
             // 置顶文章是否在检索中也置顶
             $sticky_results = [];
             $non_sticky_results = [];
@@ -202,9 +213,11 @@ get_header(); ?>
     wp_reset_postdata();
 
     // 内容分页
-    $total_results = (int) $all_results_query->found_posts;
-    $total_pages = max(1, (int) $all_results_query->max_num_pages);
-    $current_page_results = $all_results;
+    $total_results = $sticky_pinning ? count($all_results) : (int) $all_results_query->found_posts;
+    $total_pages = max(1, (int) ceil($total_results / max(1, $posts_per_page)));
+    $current_page_results = $sticky_pinning
+        ? array_slice($all_results, max(0, ($paged - 1) * $posts_per_page), $posts_per_page)
+        : $all_results;
 
     // 输出当前页内容
     if (!empty($current_page_results)) :

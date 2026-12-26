@@ -643,6 +643,7 @@ function favlist_bilibili_folders(WP_REST_Request $request)
     try {
         // 先尝试从缓存获取数据
         $folders_data = BilibiliFavListCron::get_cache('bilibili_favlist_folders');
+        $from_cache = $folders_data !== false;
 
         // 如果没有缓存或缓存过期，则从API获取并更新缓存
         if ($folders_data === false) {
@@ -678,7 +679,7 @@ function favlist_bilibili_folders(WP_REST_Request $request)
             'message' => 'success',
             'data' => $folders_data,
             'cache_info' => array(
-                'from_cache' => ($folders_data !== false),
+                'from_cache' => $from_cache,
                 'expires_in' => BilibiliFavListCron::get_cache_expiry('bilibili_favlist_folders')
             )
         );

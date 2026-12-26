@@ -128,10 +128,13 @@ function var_post_theme_color($id = null) {
  */
 function comment_add_at( $comment_text, $comment = '') {
   if( isset($comment->comment_parent) && $comment->comment_parent > 0) {
-      if(substr($comment_text, 0, 3) === "<p>") 
-        $comment_text = '<p><a href="#comment-' . $comment->comment_parent . '" class="comment-at">@'.get_comment_author( $comment->comment_parent ) . '</a>&nbsp;' . substr($comment_text, 3);
+      $parent_id = absint($comment->comment_parent);
+      $parent_author = esc_html(get_comment_author($parent_id));
+      $parent_anchor = esc_attr('#comment-' . $parent_id);
+      if(substr($comment_text, 0, 3) === "<p>")
+        $comment_text = '<p><a href="' . $parent_anchor . '" class="comment-at">@' . $parent_author . '</a>&nbsp;' . substr($comment_text, 3);
       else
-        $comment_text = '<a href="#comment-' . $comment->comment_parent . '" class="comment-at">@'.get_comment_author( $comment->comment_parent ) . '</a>&nbsp;' . $comment_text;
+        $comment_text = '<a href="' . $parent_anchor . '" class="comment-at">@' . $parent_author . '</a>&nbsp;' . $comment_text;
   }
   return $comment_text;
 }

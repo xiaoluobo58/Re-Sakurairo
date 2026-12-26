@@ -13,13 +13,24 @@ add_action('admin_menu', function(){
 });
 
 function sakurairo_cache_page() {
+    // Keep the admin page aligned with the account-specific runtime keys.
+    $bangumi_cache_key = 'bangumi_cache_' . md5((string) iro_opt('bangumi_id', ''));
+    $mal_cache_key = 'sakura_mal_cache_' . md5(
+        (string) iro_opt('my_anime_list_username', '') . '|' . (string) iro_opt('my_anime_list_sort', '')
+    );
+
     // 获取缓存值
-    $bangumi_cache = get_transient('bangumi_cache');
+    $bangumi_cache = get_transient($bangumi_cache_key);
+    $mal_cache = get_transient($mal_cache_key);
     $steam_cache = get_transient('steam_cache');
 
-    $bangumi_duration = get_transient('bangumi_cache_duration');
+    $bangumi_duration = get_transient($bangumi_cache_key . '_duration');
     if ($bangumi_duration === false) {
          $bangumi_duration = 0;
+    }
+    $mal_duration = get_transient($mal_cache_key . '_duration');
+    if ($mal_duration === false) {
+         $mal_duration = 0;
     }
     $steam_duration = get_transient('steam_cache_duration');
     if ($steam_duration === false) {
@@ -27,11 +38,13 @@ function sakurairo_cache_page() {
     }
 
     // 过期时间
-    $bangumi_expire_time = get_transient('bangumi_cache_expire') ?: 0;
+    $bangumi_expire_time = get_transient($bangumi_cache_key . '_expire') ?: 0;
+    $mal_expire_time     = get_transient($mal_cache_key . '_expire') ?: 0;
     $steam_expire_time   = get_transient('steam_cache_expire') ?: 0;
 
     // 剩余时间
     $bangumi_remaining = ($bangumi_expire_time > time()) ? $bangumi_expire_time - time() : 0;
+    $mal_remaining = ($mal_expire_time > time()) ? $mal_expire_time - time() : 0;
     $steam_remaining = ($steam_expire_time > time()) ? $steam_expire_time - time() : 0;
 
     ?>
@@ -67,6 +80,18 @@ function sakurairo_cache_page() {
                     <th scope="row"><?php echo __('Bangumi Cache','sakurairo') ?></th>
                     <td>
                         <textarea name="bangumi_content" rows="10" cols="50"><?php echo esc_textarea($bangumi_cache); ?></textarea>
+                    </td>
+                </tr>
+                <tr valign="top">
+                    <th scope="row"><?php echo __('MAL Cache expire time','sakurairo') ?></th>
+                    <td>
+                        <input type="number" name="mal_time" class = "remaining" value="<?php echo esc_attr($mal_remaining); ?>" />
+                    </td>
+                </tr>
+                <tr valign="top">
+                    <th scope="row"><?php echo __('MAL Cache','sakurairo') ?></th>
+                    <td>
+                        <textarea name="mal_content" rows="10" cols="50"><?php echo esc_textarea($mal_cache); ?></textarea>
                     </td>
                 </tr>
                 <tr valign="top">
@@ -125,16 +150,28 @@ function sakurairo_cache_setting_update() {
         // 获取数据
         $bangumi_duration = isset($_POST['bangumi_time']) ? intval($_POST['bangumi_time']) : 0;
         $bangumi_content  = isset($_POST['bangumi_content']) ? sanitize_textarea_field( wp_unslash($_POST['bangumi_content']) ) : '';
+        $mal_duration = isset($_POST['mal_time']) ? intval($_POST['mal_time']) : 0;
+        $mal_content  = isset($_POST['mal_content']) ? sanitize_textarea_field( wp_unslash($_POST['mal_content']) ) : '';
         $steam_duration   = isset($_POST['steam_time'])   ? intval($_POST['steam_time'])   : 0;
         $steam_content    = isset($_POST['steam_content'])  ? sanitize_textarea_field( wp_unslash($_POST['steam_content']) ) : '';
         
         $bangumi_expire_time = time() + $bangumi_duration;
+        $mal_expire_time = time() + $mal_duration;
         $steam_expire_time   = time() + $steam_duration;
 
+        $bangumi_cache_key = 'bangumi_cache_' . md5((string) iro_opt('bangumi_id', ''));
+        $mal_cache_key = 'sakura_mal_cache_' . md5(
+            (string) iro_opt('my_anime_list_username', '') . '|' . (string) iro_opt('my_anime_list_sort', '')
+        );
+
         // 设置缓存
-        set_transient('bangumi_cache', $bangumi_content, $bangumi_duration);
-        set_transient('bangumi_cache_expire', $bangumi_expire_time, $bangumi_duration);
-        set_transient('bangumi_cache_duration', $bangumi_duration, DAY_IN_SECONDS * 30);
+        set_transient($bangumi_cache_key, $bangumi_content, $bangumi_duration);
+        set_transient($bangumi_cache_key . '_expire', $bangumi_expire_time, $bangumi_duration);
+        set_transient($bangumi_cache_key . '_duration', $bangumi_duration, DAY_IN_SECONDS * 30);
+
+        set_transient($mal_cache_key, $mal_content, $mal_duration);
+        set_transient($mal_cache_key . '_expire', $mal_expire_time, $mal_duration);
+        set_transient($mal_cache_key . '_duration', $mal_duration, DAY_IN_SECONDS * 30);
 
         set_transient('steam_cache', $steam_content, $steam_duration);
         set_transient('steam_cache_expire', $steam_expire_time, $steam_duration);

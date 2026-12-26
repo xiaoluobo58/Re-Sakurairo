@@ -54,11 +54,20 @@ class Images
     }
 
     /**
+     * Keep user supplied names safe when embedded in a multipart body.
+     */
+    private function sanitizeUploadFilename($filename) {
+        $filename = sanitize_file_name(wp_basename((string) $filename));
+        $filename = str_replace(array('"', "\\", "\r", "\n"), '', $filename);
+        return $filename !== '' ? $filename : 'upload';
+    }
+
+    /**
      * LSky Pro upload interface
      */
     public function LSKY_API($image) {
         $upload_url = iro_opt('lsky_url') . '/api/v1/upload';
-        $filename = $image['cmt_img_file']['name'];
+        $filename = $this->sanitizeUploadFilename($image['cmt_img_file']['name'] ?? 'upload');
         $filedata = $image['cmt_img_file']['tmp_name'];
         $Boundary = wp_generate_password();
         $bits = file_get_contents($filedata);
@@ -196,7 +205,7 @@ class Images
     public function SMMS_API($image) {
         $client_id = $this->smms_client_id;
         $upload_url = 'https://sm.ms/api/v2/upload';
-        $filename = $image['cmt_img_file']['name'];
+        $filename = $this->sanitizeUploadFilename($image['cmt_img_file']['name'] ?? 'upload');
         $filedata = $image['cmt_img_file']['tmp_name'];
         $Boundary = wp_generate_password();
         $bits = file_get_contents($filedata);

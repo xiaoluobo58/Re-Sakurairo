@@ -33,8 +33,8 @@ $project_support_link = sprintf(
     esc_url(IRO_PROJECT_URL . '/issues'),
     esc_html__('Get help on GitHub', 'sakurairo_csf')
 );
-$gallery_init_url = wp_nonce_url(admin_url('admin.php?iro_act=gallery_init'), 'iro_gallery_action');
-$gallery_webp_url = wp_nonce_url(admin_url('admin.php?iro_act=gallery_webp'), 'iro_gallery_action');
+$gallery_init_url = wp_nonce_url(admin_url('admin.php?iro_act=gallery_init'), 'iro_action_operator');
+$gallery_webp_url = wp_nonce_url(admin_url('admin.php?iro_act=gallery_webp'), 'iro_action_operator');
 
 if (!function_exists('iro_get_searchable_custom_post_type_options')) {
   function iro_get_searchable_custom_post_type_options() {

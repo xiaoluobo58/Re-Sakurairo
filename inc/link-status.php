@@ -50,11 +50,15 @@ function sakurairo_link_status_page() {
     } elseif (isset($_POST['reset_link_status']) && isset($_POST['link_id']) && check_admin_referer('sakurairo_reset_link_nonce')) {
         // 重置链接状态
         $link_id = intval($_POST['link_id']);
-        delete_post_meta($link_id, '_link_check_status');
-        delete_post_meta($link_id, '_link_check_time');
-        delete_post_meta($link_id, '_link_failure_count');
-        delete_post_meta($link_id, '_link_status_code');
-        delete_post_meta($link_id, '_link_error_message');
+        foreach (array(
+            '_link_check_status',
+            '_link_check_time',
+            '_link_failure_count',
+            '_link_status_code',
+            '_link_error_message',
+        ) as $meta_key) {
+            sakurairo_delete_link_meta($link_id, $meta_key);
+        }
         echo '<div class="notice notice-success is-dismissible"><p>' . __('Link status has been reset.', 'sakurairo') . '</p></div>';
     }
     
@@ -116,11 +120,11 @@ function sakurairo_link_status_page() {
                 <?php else : ?>
                     <?php foreach ($links as $link) : 
                         $link_id = $link->link_id;
-                        $check_status = get_post_meta($link_id, '_link_check_status', true);
-                        $check_time = get_post_meta($link_id, '_link_check_time', true);
-                        $failure_count = intval(get_post_meta($link_id, '_link_failure_count', true));
-                        $status_code = get_post_meta($link_id, '_link_status_code', true);
-                        $error_message = get_post_meta($link_id, '_link_error_message', true);
+                        $check_status = sakurairo_get_link_meta($link_id, '_link_check_status', '');
+                        $check_time = sakurairo_get_link_meta($link_id, '_link_check_time', '');
+                        $failure_count = intval(sakurairo_get_link_meta($link_id, '_link_failure_count', 0));
+                        $status_code = sakurairo_get_link_meta($link_id, '_link_status_code', '');
+                        $error_message = sakurairo_get_link_meta($link_id, '_link_error_message', '');
                         
                         // 状态显示
                         if (empty($check_status)) {

@@ -35,8 +35,8 @@ class MyAnimeList
 		}
 
 		$username = $this->username;
-		$sort = $this->sort;
-		switch ($sort) {
+		$sort = 'order=5&status=7';
+		switch ((int) $this->sort) {
 			case 1: // Status and Last Updated
 				$sort = 'order=16&order2=5&status=7';
 				break;

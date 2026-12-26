@@ -125,8 +125,8 @@ namespace IROChatGPT {
         curl_close($ch);
         // === 替换结束 ===
 
-        // 输出 API 原始响应调试信息
-        error_log("GPT error: " . $chat);
+        // Do not write article content or model output to server logs.
+        error_log('GPT response received (' . strlen((string) $chat) . ' bytes)');
 
         $decoded_chat = json_decode($chat);
 
@@ -135,7 +135,7 @@ namespace IROChatGPT {
         }
 
         if (is_null($decoded_chat) || isset($decoded_chat->error)) {
-            throw new Exception("ChatGPT error: " . json_encode($decoded_chat));
+            throw new Exception('ChatGPT returned an error response');
         }
 
         return $decoded_chat->choices[0]->message->content;
@@ -280,13 +280,12 @@ namespace IROChatGPT {
             // response when the current response has no JSON object.
             $segment_annotations = null;
             $response = curl_multi_getcontent($ch);
-            // 记录部分日志
-            error_log('IROChatGPT: API返回响应: ' . substr($response, 0, 200) . '...');
+            // Keep diagnostics free of article content and model output.
+            error_log('IROChatGPT: API response received (' . strlen((string) $response) . ' bytes)');
 
             $result = json_decode($response, true);
             if (is_array($result) && isset($result['choices'][0]['message']['content'])) {
                 $json_str = $result['choices'][0]['message']['content'];
-                error_log('IROChatGPT: 提取的JSON: ' . $json_str);
                 if (preg_match('/\{.*\}/s', $json_str, $matches)) {
                     $segment_annotations = json_decode($matches[0], true);
                 }
@@ -298,7 +297,7 @@ namespace IROChatGPT {
                     error_log('IROChatGPT: JSON解析失败: ' . json_last_error_msg());
                 }
             } else {
-                error_log('IROChatGPT: 未能从响应中提取目标内容，响应内容: ' . $response);
+                error_log('IROChatGPT: 未能从响应中提取目标内容');
             }
 
             // 移除并关闭句柄

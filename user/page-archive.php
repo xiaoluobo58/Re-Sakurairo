@@ -812,14 +812,14 @@ foreach ($categories as $category) {
         'order' => 'DESC'
     ));
     
-    echo '<section class="category-card" data-categoryid="' . $category->term_id . '">';
+    echo '<section class="category-card" data-categoryid="' . esc_attr(absint($category->term_id)) . '">';
     echo '<div class="category-header">';
-    echo '<h3 class="category-name">' . $category->name . '</h3>';
-    echo '<span class="category-count">' . $category->count . ' ' . __('article', 'sakurairo') . '</span>';
+    echo '<h3 class="category-name">' . esc_html($category->name) . '</h3>';
+    echo '<span class="category-count">' . esc_html((string) absint($category->count)) . ' ' . esc_html__('article', 'sakurairo') . '</span>';
     echo '</div>';
     
     if (!empty($category->description)) {
-        echo '<div class="category-description">' . $category->description . '</div>';
+        echo '<div class="category-description">' . wp_kses_post($category->description) . '</div>';
     }
     
     if (!empty($recent_posts)) {
@@ -828,8 +828,8 @@ foreach ($categories as $category) {
             setup_postdata($post);
             $post_date = date_i18n('Y-m-d', strtotime($post->post_date));
             echo '<div class="category-post-item">';
-            echo '<a href="' . get_permalink($post) . '" class="category-post-title">' . get_the_title($post) . '</a>';
-            echo '<span class="category-post-date">' . $post_date . '</span>';
+            echo '<a href="' . esc_url(get_permalink($post)) . '" class="category-post-title">' . esc_html(get_the_title($post)) . '</a>';
+            echo '<span class="category-post-date">' . esc_html($post_date) . '</span>';
             echo '</div>';
         }
         wp_reset_postdata();

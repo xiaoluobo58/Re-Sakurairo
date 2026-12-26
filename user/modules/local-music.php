@@ -682,16 +682,36 @@ function personal_local_music_rest(WP_REST_Request $request) {
         header('Content-Type: ' . $mime);
         header('Accept-Ranges: bytes');
         header('Cache-Control: public, max-age=86400');
-        if (isset($_SERVER['HTTP_RANGE'])) {
-            if (preg_match('/bytes=(\d*)-(\d*)/', $_SERVER['HTTP_RANGE'], $m)) {
-                if ($m[1] !== '') {
-                    $start = intval($m[1]);
+        if (isset($_SERVER['HTTP_RANGE']) && $size > 0) {
+            $range = trim((string) $_SERVER['HTTP_RANGE']);
+            // The player sends a single byte range. Reject multi-range input
+            // rather than silently interpreting only the first fragment.
+            if (strpos($range, ',') !== false) {
+                header('HTTP/1.1 416 Range Not Satisfiable');
+                fclose($fp);
+                exit;
+            }
+            if (preg_match('/^bytes=(\d*)-(\d*)$/', $range, $m)) {
+                if ($m[1] === '' && $m[2] === '') {
+                    header('HTTP/1.1 416 Range Not Satisfiable');
+                    fclose($fp);
+                    exit;
                 }
-                if ($m[2] !== '') {
-                    $end = intval($m[2]);
+                if ($m[1] === '') {
+                    $suffix = (int) $m[2];
+                    if ($suffix <= 0) {
+                        header('HTTP/1.1 416 Range Not Satisfiable');
+                        fclose($fp);
+                        exit;
+                    }
+                    $start = max(0, $size - $suffix);
+                    $end = $size - 1;
+                } else {
+                    $start = (int) $m[1];
+                    $end = $m[2] === '' ? $size - 1 : (int) $m[2];
                 }
                 if ($end >= $size) {
-                    $end = $size > 0 ? $size - 1 : 0;
+                    $end = $size - 1;
                 }
                 if ($start > $end || $start >= $size) {
                     header('HTTP/1.1 416 Range Not Satisfiable');

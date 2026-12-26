@@ -14,12 +14,6 @@ class BilibiliFavListCron {
         // 添加缓存定时刷新钩子
         add_action('bilibili_favlist_update_cron', array(__CLASS__, 'update_all_favlist_data'));
         
-        // 注册激活钩子
-        register_activation_hook(__FILE__, array(__CLASS__, 'schedule_updates'));
-        
-        // 注册停用钩子
-        register_deactivation_hook(__FILE__, array(__CLASS__, 'clear_scheduled_updates'));
-        
         // 确保定时任务已设置（避免手动调用init时的问题）
         self::ensure_scheduled_event();
     }
@@ -48,10 +42,7 @@ class BilibiliFavListCron {
      * 清除定时更新
      */
     public static function clear_scheduled_updates() {
-        $timestamp = wp_next_scheduled('bilibili_favlist_update_cron');
-        if ($timestamp) {
-            wp_unschedule_event($timestamp, 'bilibili_favlist_update_cron');
-        }
+        wp_clear_scheduled_hook('bilibili_favlist_update_cron');
     }
     
     /**
@@ -128,3 +119,8 @@ class BilibiliFavListCron {
         return max(0, $expire - time());
     }
 }
+
+// Theme activation hooks must be attached to the theme lifecycle. The
+// register_*_hook APIs are for plugins and do not run for this class file.
+add_action('after_switch_theme', array(BilibiliFavListCron::class, 'schedule_updates'));
+add_action('switch_theme', array(BilibiliFavListCron::class, 'clear_scheduled_updates'));
