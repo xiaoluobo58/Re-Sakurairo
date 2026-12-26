@@ -44,11 +44,13 @@
 
 - 正式版请查看 [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases)，开发版可下载 [main 分支 ZIP](https://github.com/xiaoluobo58/Re-Sakurairo/archive/refs/heads/main.zip)。
 
-- 启用主题后，可在 WordPress 后台的「仪表盘 → 更新」检查并安装来自 [GitHub Releases](https://github.com/xiaoluobo58/Re-Sakurairo/releases) 的更新，无需安装更新插件。主题设置中可选择正式版（默认）、预览版或关闭检查。
+- 启用主题后，可在 WordPress 后台的「仪表盘 → 更新」检查并安装更新。正式版（默认）跟随 GitHub 标记的 Latest，预览版取正式版和预发布版中版本号最高的一个，也可在主题设置里关闭检查。
+
+- 主题从 GitHub 读取[静态更新清单](https://raw.githubusercontent.com/xiaoluobo58/Re-Sakurairo/main/update.json)，无需访问 GitHub REST API。检查更新和下载 ZIP 均优先直连 GitHub，失败时自动尝试 gh-proxy.org。安装前会校验 SHA-256。若清单和 ZIP 都需要代理，主题还会通过 jsDelivr 核对清单，无法确认时停止安装。
 
 - 书架模板的 NeoDB 同步、豆瓣迁移和发布方法见[书架使用说明](docs/bookshelf.md)。
 
-- 发布时请让 GitHub Release 的标签与 `style.css` 中的 `Version` 一致（标签可以带 `v` 前缀）。预览版请标记为预发布。更新优先使用发布页上的 `Re-Sakurairo*.zip` 主题包，否则使用该标签的源码 ZIP。
+- 发布时请让 GitHub Release 的标签与 `style.css` 中的 `Version` 一致（标签可以带 `v` 前缀），预览版请标记为预发布。建议在草稿中先上传一个 `Re-Sakurairo*.zip` 主题包，没有附件时会使用标签源码 ZIP。发布后 GitHub Actions 会核对 ZIP 里的版本号并更新 `main` 分支的 `update.json`。单独替换附件后，请在 Actions 中手动运行 **Update theme manifest**。
 
 - 在确认你遇到的现象确实是一个 Bug 后，请在 [Issues](https://github.com/xiaoluobo58/Re-Sakurairo/issues/new/choose) 提交问题，并为该问题尽可能的描述清楚，
 按照提供的 issue 模板进行填写，谢谢配合。

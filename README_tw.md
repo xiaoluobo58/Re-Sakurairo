@@ -18,6 +18,8 @@
 
 - 啟用主題後，可在 WordPress 後台的「控制台 → 更新」檢查並安裝更新。主題設定中可選擇正式版（預設）、預覽版或關閉更新檢查。
 
+- 主題從 GitHub 讀取[靜態更新清單](https://raw.githubusercontent.com/xiaoluobo58/Re-Sakurairo/main/update.json)。檢查更新和下載 ZIP 失敗時，會自動改用 gh-proxy.org。安裝前會驗證 SHA-256。若清單和 ZIP 都需要代理，還會透過 jsDelivr 核對校驗值。
+
 - 既有功能的用法可參考[上游文件](https://docs.fuukei.org)。
 
 - 在確認你遇到的現象確實是一個 Bug 後，請在 [Issues](https://github.com/xiaoluobo58/Re-Sakurairo/issues/new/choose) 提交問題，並盡可能清楚地描述該問題，

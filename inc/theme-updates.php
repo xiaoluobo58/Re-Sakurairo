@@ -1,76 +1,57 @@
 <?php
 
+require_once __DIR__ . '/update-manifest.php';
+
+const IRO_PROJECT_UPDATE_PROXY = 'https://gh-proxy.org/';
+
 function iro_project_update_channel($options): string
 {
     $source = $options['iro_update_source'] ?? 'github';
     return in_array($source, array('github_preview', 'off'), true) ? $source : 'github';
 }
 
-function iro_project_release_package(object $release, string $tag): ?string
+function iro_project_read_manifest(string $url, string $channel): array
 {
-    $encoded_tag = rawurlencode($tag);
-    $asset_base = IRO_PROJECT_URL . '/releases/download/' . $encoded_tag . '/';
-    foreach ((array) ($release->assets ?? array()) as $asset) {
-        $name = $asset->name ?? '';
-        $url = $asset->browser_download_url ?? '';
-        if (is_string($name) && preg_match('/\ARe[-_]Sakurairo(?:[-_.].*)?\.zip\z/i', $name)
-            && $url === $asset_base . rawurlencode($name)
-        ) {
-            return $url;
-        }
+    $response = wp_safe_remote_get($url, array(
+        'headers' => array('Accept' => 'application/json'),
+        'timeout' => 5,
+        'limit_response_size' => 16384,
+    ));
+    if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+        return array();
     }
 
-    $zipball = 'https://api.github.com/repos/' . IRO_PROJECT_REPOSITORY . '/zipball/' . $encoded_tag;
-    return ($release->zipball_url ?? '') === $zipball ? $zipball : null;
+    $manifest = json_decode(wp_remote_retrieve_body($response), true);
+    $preview = $channel === 'github_preview';
+    $entry = $manifest[$preview ? 'preview' : 'stable'] ?? null;
+    $version = iro_project_tag_version($entry['tag'] ?? null);
+    if (!$version || !is_bool($entry['prerelease'] ?? null) || (!$preview && $entry['prerelease'])
+        || !array_key_exists('asset', $entry) || ($entry['asset'] !== null && !iro_project_asset_name($entry['asset']))
+        || !is_string($entry['sha256'] ?? null) || !preg_match('/\A[a-f0-9]{64}\z/', $entry['sha256'])
+    ) {
+        return array();
+    }
+
+    // The manifest cannot supply an arbitrary URL, even when served by a proxy.
+    return array(
+        'version' => $version,
+        'package' => iro_project_package_url($entry['tag'], $entry['asset']),
+        'sha256' => $entry['sha256'],
+    );
 }
 
 function iro_project_fetch_release(string $channel): array
 {
-    $endpoint = 'https://api.github.com/repos/' . IRO_PROJECT_REPOSITORY . '/releases';
-    $preview = $channel === 'github_preview';
-    $latest = array();
-
-    // GitHub lists releases by date. The preview channel compares versions across all pages.
-    for ($page = 1, $has_next = true; $has_next; $page++) {
-        $url = $preview ? add_query_arg(array('per_page' => 100, 'page' => $page), $endpoint) : $endpoint . '/latest';
-        $response = wp_safe_remote_get($url, array(
-            'headers' => array('Accept' => 'application/vnd.github+json'),
-            'user-agent' => IRO_PROJECT_REPOSITORY,
-            'timeout' => 10,
-        ));
-        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
-            return array();
-        }
-
-        $payload = json_decode(wp_remote_retrieve_body($response));
-        if ($preview ? !is_array($payload) : !is_object($payload)) {
-            return array();
-        }
-        $has_next = $preview && str_contains((string) wp_remote_retrieve_header($response, 'link'), 'rel="next"');
-
-        foreach ($preview ? $payload : array($payload) as $release) {
-            $tag = $release->tag_name ?? '';
-            $prerelease = !empty($release->prerelease);
-            if (($release->draft ?? true) || (!$preview && $prerelease) || !is_string($tag)
-                || !preg_match('/\Av?(\d+(?:\.\d+)+(?:[.-][a-z0-9]+)*)\z/i', $tag, $match)
-            ) {
-                continue;
-            }
-
-            $version = $match[1];
-            $order = $latest ? version_compare($version, $latest['version']) : 1;
-            if ($order < 0 || ($order === 0 && ($prerelease || !$latest['prerelease']))) {
-                continue;
-            }
-
-            $package = iro_project_release_package($release, $tag);
-            if ($package !== null) {
-                $latest = array('version' => $version, 'package' => $package, 'prerelease' => $prerelease);
-            }
+    $url = 'https://raw.githubusercontent.com/' . IRO_PROJECT_REPOSITORY . '/main/update.json';
+    foreach (array('', IRO_PROJECT_UPDATE_PROXY) as $prefix) {
+        $release = iro_project_read_manifest($prefix . $url, $channel);
+        if ($release) {
+            $release['proxied'] = $prefix !== '';
+            return $release;
         }
     }
 
-    return $latest;
+    return array();
 }
 
 function iro_project_theme_update($update, array $theme_data, string $stylesheet)
@@ -84,7 +65,7 @@ function iro_project_theme_update($update, array $theme_data, string $stylesheet
         return false;
     }
 
-    $cache_key = 'iro_project_release_' . $channel;
+    $cache_key = 'iro_project_manifest_' . $channel;
     $release = get_site_transient($cache_key);
     if (!is_array($release)) {
         $release = iro_project_fetch_release($channel);
@@ -103,6 +84,8 @@ function iro_project_theme_update($update, array $theme_data, string $stylesheet
         'url' => IRO_PROJECT_URL . '/releases',
         'package' => $release['package'],
         'iro_channel' => $channel,
+        'iro_sha256' => $release['sha256'],
+        'iro_proxied' => $release['proxied'],
     );
 }
 
@@ -132,7 +115,7 @@ function iro_project_update_channel_changed($old, $new): void
 {
     $channel = iro_project_update_channel($new);
     if ($channel !== iro_project_update_channel($old)) {
-        delete_site_transient('iro_project_release_' . $channel);
+        delete_site_transient('iro_project_manifest_' . $channel);
         delete_site_transient('update_themes');
     }
 }
@@ -158,7 +141,7 @@ add_filter('site_transient_update_themes', static function ($updates) {
     foreach (array('response', 'no_update') as $bucket) {
         $offer = (array) ($updates->{$bucket}[$theme] ?? array());
         if ($offer && ($channel === 'off' || ($offer['iro_channel'] ?? '') !== $channel
-            || ($offer['id'] ?? '') !== IRO_PROJECT_URL)
+            || ($offer['id'] ?? '') !== IRO_PROJECT_URL || !isset($offer['iro_sha256']))
         ) {
             unset($updates->{$bucket}[$theme]);
         }
@@ -166,6 +149,43 @@ add_filter('site_transient_update_themes', static function ($updates) {
 
     return $updates;
 });
+
+// Verify the ZIP before WordPress extracts it. The proxy must never control both the ZIP and its digest.
+add_filter('upgrader_pre_download', static function ($reply, $package, $upgrader, $hook_extra) {
+    $theme = get_template();
+    if ($reply !== false || !($upgrader instanceof Theme_Upgrader) || ($hook_extra['theme'] ?? '') !== $theme) {
+        return $reply;
+    }
+
+    $updates = get_site_transient('update_themes');
+    $offer = $updates->response[$theme] ?? array();
+    if (!isset($offer['iro_sha256']) || ($offer['package'] ?? '') !== $package) {
+        return new WP_Error('iro_update_unavailable', __('The Re:Sakurairo update is no longer available.', 'sakurairo'));
+    }
+
+    foreach (array('', IRO_PROJECT_UPDATE_PROXY) as $prefix) {
+        if ($prefix !== '' && $offer['iro_proxied']) {
+            // If both direct requests failed, confirm the checksum via the project's independent CDN.
+            $check = iro_project_read_manifest(IRO_PROJECT_CDN_URL . '/update.json', $offer['iro_channel']);
+            if (!$check || $check['package'] !== $package || $check['sha256'] !== $offer['iro_sha256']) {
+                return new WP_Error('iro_update_manifest', __('Could not independently verify the Re:Sakurairo update checksum.', 'sakurairo'));
+            }
+        }
+
+        $file = download_url($prefix . $package, $prefix === '' ? 30 : 120);
+        if (is_wp_error($file)) {
+            $error = $file;
+            continue;
+        }
+        if (hash_file('sha256', $file) === $offer['iro_sha256']) {
+            return $file;
+        }
+        wp_delete_file($file);
+        $error = new WP_Error('iro_update_checksum', __('The Re:Sakurairo update failed SHA-256 verification.', 'sakurairo'));
+    }
+
+    return $error;
+}, 10, 4);
 
 // Keep the installed directory name when updating from a GitHub archive or a renamed theme folder.
 add_filter('upgrader_source_selection', static function ($source, $remote_source, $upgrader, $hook_extra) {

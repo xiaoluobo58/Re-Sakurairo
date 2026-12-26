@@ -18,6 +18,8 @@
 
 - With the theme active, check for and install updates under Dashboard → Updates. In the theme settings, choose the stable channel (default), the preview channel, or disable update checks.
 
+- The theme reads a [static manifest](https://raw.githubusercontent.com/xiaoluobo58/Re-Sakurairo/main/update.json) from GitHub. Both checks and ZIP downloads fall back to gh-proxy.org. The theme verifies SHA-256 before installation and confirms the checksum via jsDelivr if both requests need the proxy.
+
 - For inherited theme features, see the [upstream documentation](https://docs.fuukei.org).
 
 - When you are sure that you are faced with a bug, please [Issues](https://github.com/xiaoluobo58/Re-Sakurairo/issues/new/choose) the bug, and make a description as detailed as possible.

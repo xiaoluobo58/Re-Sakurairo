@@ -18,6 +18,8 @@
 
 - テーマを有効化すると、「ダッシュボード → 更新」で更新の確認とインストールができます。テーマ設定では、安定版（既定）、プレビュー版、更新確認の無効化を選べます。
 
+- GitHub の[静的な更新情報](https://raw.githubusercontent.com/xiaoluobo58/Re-Sakurairo/main/update.json)を参照します。更新の確認や ZIP のダウンロードに失敗すると、gh-proxy.org に切り替わります。インストール前に SHA-256 を検証し、両方にプロキシを使う場合は jsDelivr でも照合します。
+
 - 継承した機能の使い方は[上流のドキュメント](https://docs.fuukei.org)をご覧ください。
 
 - 自分が体験している現象が本当にBugであることを確認した上で、 [issues](https://github.com/xiaoluobo58/Re-Sakurairo/issues/new/choose) で質問をお寄せください。テンプレートに沿って、出来るだけ詳しく説明してください。ご協力ありがとうございました。

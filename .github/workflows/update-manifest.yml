@@ -1,0 +1,47 @@
+name: Update theme manifest
+
+on:
+  release:
+    types: [published, edited, released, prereleased, unpublished, deleted]
+  workflow_dispatch:
+
+concurrency: update-theme-manifest
+permissions:
+  contents: write
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+
+      - name: Build and verify the stable and preview entries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api graphql --paginate --slurp -F owner='{owner}' -F name='{repo}' -f query='
+          query($owner: String!, $name: String!, $endCursor: String) {
+            repository(owner: $owner, name: $name) {
+              latestRelease { tagName }
+              releases(first: 100, after: $endCursor) {
+                pageInfo { hasNextPage endCursor }
+                nodes {
+                  tagName isDraft isPrerelease
+                  releaseAssets(first: 100) { nodes { name } }
+                }
+              }
+            }
+          } ' > "$RUNNER_TEMP/releases.json"
+          php _helper/update-manifest.php < "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/update.json"
+          cp "$RUNNER_TEMP/update.json" update.json
+
+      - name: Publish update.json
+        run: |
+          git add update.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update theme release manifest"
+          git push origin HEAD:main
