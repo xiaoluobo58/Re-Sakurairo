@@ -47,7 +47,12 @@ add_action('rest_api_init', function () {
     );
     register_rest_route('sakura/v1', '/gallery', array(
         'methods' => 'GET',
-        'callback' => [new \Sakura\API\gallery(), 'get_image'],
+        'callback' => function (WP_REST_Request $request) {
+            if (!sakura_external_api_rate_limit('gallery', 120, 60)) {
+                return sakura_external_api_rate_limited_response();
+            }
+            return (new \Sakura\API\gallery())->get_image($request);
+        },
         'permission_callback' => '__return_true'
     )
     );
@@ -64,7 +69,12 @@ add_action('rest_api_init', function () {
     ]);
     register_rest_route('sakura/v1', '/qqinfo/avatar', [
         'methods' => 'GET',
-        'callback' => [QQ::class, 'avatar_response'],
+         'callback' => function (WP_REST_Request $request) {
+             if (!sakura_external_api_rate_limit('qqavatar', 120, 60)) {
+                 return sakura_external_api_rate_limited_response();
+             }
+             return QQ::avatar_response($request);
+         },
         'permission_callback' => '__return_true', // The callback checks visibility before reading any cached image.
         'args' => ['comment_id' => ['type' => 'integer', 'required' => true, 'minimum' => 1]],
     ]);
@@ -116,24 +126,22 @@ add_action('rest_api_init', function () {
         'callback' => 'create_CAPTCHA',
         'permission_callback' => '__return_true'
     )
-    ); 
+    );
     // ChatGPT test route
     register_rest_route('sakura/v1', '/chatgpt', array(
         'methods' => 'GET',
         'callback' => 'chatgpt_summarize',
-        'permission_callback' =>function ()
-        {
-         return current_user_can( 'administrator' ) ;
+        'permission_callback' => function () {
+            return current_user_can('manage_options');
         }
      ));
-    
+
     // 添加复杂名词注释API
     register_rest_route('sakura/v1', '/chatgpt/annotate', array(
         'methods' => 'GET',
         'callback' => 'chatgpt_annotate_terms',
-        'permission_callback' =>function ()
-        {
-         return current_user_can( 'administrator' ) ;
+        'permission_callback' => function () {
+            return current_user_can('manage_options');
         }
     ));
     // 归档页信息
@@ -149,7 +157,7 @@ add_action('rest_api_init', function () {
         },
         'permission_callback' => '__return_true'
     )
-    ); 
+    );
 });
 
 require_once ('chatgpt/hooks.php');
@@ -169,6 +177,78 @@ function sakura_verify_rest_request_nonce(WP_REST_Request $request)
 {
     $nonce = sakura_get_rest_request_nonce($request);
     return $nonce && wp_verify_nonce($nonce, 'wp_rest');
+}
+
+/**
+ * Lightweight per-IP throttle for endpoints that proxy third-party APIs.
+ * WordPress nonces are exposed to the front end and therefore do not limit
+ * how often an anonymous browser can make these requests.
+ */
+function sakura_external_api_rate_limit(string $bucket, int $limit = 60, int $window = 60): bool
+{
+    $ip = function_exists('get_the_user_ip') ? get_the_user_ip() : '';
+    $slot = (int) floor(time() / max(1, $window));
+    $key = 'sakura_ext_rl_' . md5($bucket . '|' . $ip . '|' . $slot);
+    $count = (int) get_transient($key);
+    if ($count >= $limit) {
+        return false;
+    }
+    set_transient($key, $count + 1, max(2, $window + 1));
+    return true;
+}
+
+function sakura_external_api_rate_limited_response(): WP_Error
+{
+    return new WP_Error(
+        'sakura_rate_limited',
+        __('Too many requests. Please try again later.', 'sakurairo'),
+        array('status' => 429)
+    );
+}
+
+/**
+ * Return the configured account's Bilibili folder IDs. Caching this list also
+ * prevents random folder IDs from creating unbounded cache keys and upstream
+ * requests on the public folder-item endpoint.
+ */
+function sakura_bilibili_folder_ids(): ?array
+{
+    $folders_data = BilibiliFavListCron::get_cache('bilibili_favlist_folders');
+    if ($folders_data === false) {
+        $lock_key = 'bilibili_favlist_folders_lock';
+        if (get_transient($lock_key)) {
+            return null;
+        }
+        set_transient($lock_key, 1, 20);
+        try {
+            $bgm = new \Sakura\API\BilibiliFavList();
+            $folders_resp = $bgm->fetch_folder_api();
+            $folders_data = is_array($folders_resp) && isset($folders_resp['data']) && is_array($folders_resp['data'])
+                ? $folders_resp['data']
+                : array('list' => array());
+            // Cache failures briefly too, so a transient upstream failure cannot
+            // be amplified by repeated random requests.
+            set_transient(
+                'bilibili_favlist_folders',
+                $folders_data,
+                isset($folders_resp['data']) ? BilibiliFavListCron::CACHE_EXPIRY : MINUTE_IN_SECONDS
+            );
+        } finally {
+            delete_transient($lock_key);
+        }
+    }
+
+    $ids = array();
+    $folder_list = is_array($folders_data) && isset($folders_data['list']) && is_array($folders_data['list'])
+        ? $folders_data['list']
+        : array();
+    foreach ($folder_list as $folder) {
+        $id = absint(is_array($folder) ? ($folder['id'] ?? 0) : 0);
+        if ($id > 0) {
+            $ids[$id] = $id;
+        }
+    }
+    return array_values($ids);
 }
 
 function sakura_image_upload_permission_check(WP_REST_Request $request)
@@ -219,15 +299,15 @@ function chatgpt_annotate_terms(WP_REST_Request $request)
     if(!$post) {
         return new WP_REST_Response("Invalid post ID", 400);
     }
-    
+
     // 调用管理页面中的注释生成函数
     $result = IROChatGPT\generate_annotations_for_post($post_id);
-    
+
     // 查询结果以确认是否保存成功
     $saved_data = get_post_meta($post_id, 'iro_chatgpt_annotations', true);
-    $success_message = "注释生成" . ($result ? "成功" : "失败") . 
+    $success_message = "注释生成" . ($result ? "成功" : "失败") .
                       "。已保存数据: " . (is_array($saved_data) ? count($saved_data) . " 个注释" : "无");
-    
+
     if ($result) {
         return new WP_REST_Response($success_message, 200);
     } else {
@@ -260,19 +340,29 @@ function upload_image(WP_REST_Request $request)
         $result->set_headers(array('Content-Type' => 'application/json'));
         return $result;
     }
+    if (!sakura_external_api_rate_limit('image_upload', 20, 60)) {
+        return sakura_external_api_rate_limited_response();
+    }
     $images = new \Sakura\API\Images();
     $files = $request->get_file_params();
-    // 验证上传文件存在且可读
-    if (empty($files['cmt_img_file']['tmp_name']) || !is_readable($files['cmt_img_file']['tmp_name'])) {
+    $file = isset($files['cmt_img_file']) && is_array($files['cmt_img_file']) ? $files['cmt_img_file'] : array();
+    $tmp_name = isset($file['tmp_name']) ? $file['tmp_name'] : '';
+    $file_size = isset($file['size']) ? (int) $file['size'] : 0;
+    $file_error = isset($file['error']) ? (int) $file['error'] : UPLOAD_ERR_NO_FILE;
+    $file_type = isset($file['name']) ? wp_check_filetype_and_ext($tmp_name, sanitize_file_name($file['name'])) : array();
+    // 图床上传必须限制为真实的小型图片，避免把任意文件或超大文件转发给第三方。
+    if ($file_error !== UPLOAD_ERR_OK || empty($tmp_name) || !is_readable($tmp_name)
+        || $file_size <= 0 || $file_size > 10 * 1024 * 1024
+        || empty($file_type['type']) || strpos($file_type['type'], 'image/') !== 0) {
         return new WP_REST_Response(array(
             'status' => 400,
             'success' => false,
-            'message' => 'Missing or invalid upload file.'
+            'message' => 'Missing, oversized, or invalid image upload.'
         ), 400);
     }
     switch (iro_opt("img_upload_api")) {
         case 'imgur':
-            $image = file_get_contents($files["cmt_img_file"]["tmp_name"]);
+            $image = file_get_contents($tmp_name);
             $API_Request = $images->Imgur_API($image);
             break;
         case 'smms':
@@ -280,15 +370,28 @@ function upload_image(WP_REST_Request $request)
             $API_Request = $images->SMMS_API($image);
             break;
         case 'chevereto':
-            $image = file_get_contents($files["cmt_img_file"]["tmp_name"]);
+            $image = file_get_contents($tmp_name);
             $API_Request = $images->Chevereto_API($image);
             break;
         case 'lsky':
             $image = $files;
             $API_Request = $images->LSKY_API($image);
             break;
+        default:
+            return new WP_REST_Response(array(
+                'status' => 400,
+                'success' => false,
+                'message' => 'Image upload provider is not configured.'
+            ), 400);
     }
 
+    if (!is_array($API_Request) || !isset($API_Request['status'])) {
+        return new WP_REST_Response(array(
+            'status' => 502,
+            'success' => false,
+            'message' => 'Image upload provider returned an invalid response.'
+        ), 502);
+    }
     $result = new WP_REST_Response($API_Request, $API_Request['status']);
     $result->set_headers(array('Content-Type' => 'application/json'));
     return $result;
@@ -323,6 +426,8 @@ function cache_search_json(WP_REST_Request $request)
             'message' => 'Unauthorized client.'
         );
         $result = new WP_REST_Response($output, 403);
+    } elseif (!sakura_external_api_rate_limit('cache_search', 30, 60)) {
+        return sakura_external_api_rate_limited_response();
     } else {
         $result = new WP_REST_Response(Cache::search_json(), 200);
     }
@@ -337,6 +442,9 @@ function cache_search_json(WP_REST_Request $request)
 
 function get_qq_info(WP_REST_Request $request)
 {
+    if (!sakura_external_api_rate_limit('qqinfo', 60, 60)) {
+        return sakura_external_api_rate_limited_response();
+    }
     $output = QQ::get_qq_info($request->get_param('qq'));
     return new WP_REST_Response($output, $output['status'], ['Cache-Control' => 'no-store']);
 }
@@ -351,8 +459,11 @@ function bgm_bangumi(WP_REST_Request $request)
         );
         return new WP_REST_Response($response, 418);
     }
+    if (!sakura_external_api_rate_limit('bangumi')) {
+        return sakura_external_api_rate_limited_response();
+    }
     $userID = sanitize_text_field($request->get_param('userID'));
-    $page = intval($request->get_param('page')) ?: 1;
+    $page = min(100, max(1, intval($request->get_param('page')) ?: 1));
     $bgmList = new \Sakura\API\BangumiList();
     return $bgmList->get_bgm_items($userID, $page);
 }
@@ -367,7 +478,10 @@ function bgm_bilibili(WP_REST_Request $request)
         );
         return new WP_REST_Response($output, 403);
     }
-    $page = intval($request->get_param('page')) ?: 2;
+    if (!sakura_external_api_rate_limit('bangumi_bilibili')) {
+        return sakura_external_api_rate_limited_response();
+    }
+    $page = min(100, max(1, intval($request->get_param('page')) ?: 2));
     $bgm = new \Sakura\API\Bilibili();
     $html = preg_replace("/\s+|\n+|\r/", ' ', $bgm->get_bgm_items($page));
     return new WP_REST_Response($html, 200);
@@ -383,7 +497,10 @@ function bfv_bilibili(WP_REST_Request $request)
         );
         return new WP_REST_Response($output, 403);
     }
-    $page = intval($request->get_param('page')) ?: 2;
+    if (!sakura_external_api_rate_limit('movies_bilibili')) {
+        return sakura_external_api_rate_limited_response();
+    }
+    $page = min(100, max(1, intval($request->get_param('page')) ?: 2));
     $bgm = new \Sakura\API\Bilibili();
     $html = preg_replace("/\s+|\n+|\r/", ' ', $bgm->get_bfv_items($page));
     return new WP_REST_Response($html, 200);
@@ -399,7 +516,10 @@ function steam_library(WP_REST_Request $request)
         );
         return new WP_REST_Response($response, 418);
     }
-    $page = intval($request->get_param('page')) ?: 1;
+    if (!sakura_external_api_rate_limit('steam')) {
+        return sakura_external_api_rate_limited_response();
+    }
+    $page = min(100, max(1, intval($request->get_param('page')) ?: 1));
     $SteamList = new \Sakura\API\Steam();
     return $SteamList->get_steam_items($page);
 }
@@ -413,11 +533,15 @@ function favlist_bilibili(WP_REST_Request $request)
         );
         return new WP_REST_Response($output, 401);
     }
-    
+
+    if (!sakura_external_api_rate_limit('favlist_bilibili', 60, 60)) {
+        return sakura_external_api_rate_limited_response();
+    }
+
     // 获取请求参数
-    $page = $request->get_param('page') ? intval($request->get_param('page')) : 1;
-    $folder_id = $request->get_param('folder_id') ? intval($request->get_param('folder_id')) : 0;
-    
+    $page = min(100, max(1, $request->get_param('page') ? intval($request->get_param('page')) : 1));
+    $folder_id = $request->get_param('folder_id') ? absint($request->get_param('folder_id')) : 0;
+
     if (!$folder_id) {
         $output = array(
             'code' => 400,
@@ -425,30 +549,52 @@ function favlist_bilibili(WP_REST_Request $request)
         );
         return new WP_REST_Response($output, 400);
     }
-    
+
+    $folder_ids = sakura_bilibili_folder_ids();
+    if ($folder_ids === null) {
+        return sakura_external_api_rate_limited_response();
+    }
+    if (!in_array($folder_id, $folder_ids, true)) {
+        return new WP_REST_Response(array(
+            'code' => 404,
+            'message' => 'Unknown folder_id'
+        ), 404);
+    }
+
     try {
         // 缓存键名
         $cache_key = 'bilibili_favlist_' . $folder_id . '_' . $page;
-        
+
         // 从缓存获取数据
         $folder_data = BilibiliFavListCron::get_cache($cache_key);
-        
+
         // 如果缓存不存在，则从API获取
         if ($folder_data === false) {
-            $bgm = new \Sakura\API\BilibiliFavList();
-            $folder_resp = $bgm->fetch_folder_item_api($folder_id, $page);
-            
-            if (!$folder_resp) {
-                throw new Exception('Failed to fetch folder items');
+            // Avoid a cache stampede when many public clients request the same
+            // uncached page at once.
+            $lock_key = $cache_key . '_lock';
+            if (get_transient($lock_key)) {
+                return sakura_external_api_rate_limited_response();
             }
-            
-            $folder_data = $folder_resp['data'];
-            
-            // 存入缓存
-            set_transient($cache_key, $folder_data, BilibiliFavListCron::CACHE_EXPIRY);
-            set_transient($cache_key . '_expire', time() + BilibiliFavListCron::CACHE_EXPIRY, BilibiliFavListCron::CACHE_EXPIRY);
+            set_transient($lock_key, 1, 20);
+            try {
+                $bgm = new \Sakura\API\BilibiliFavList();
+                $folder_resp = $bgm->fetch_folder_item_api($folder_id, $page);
+
+                if (!$folder_resp || !isset($folder_resp['data'])) {
+                    throw new Exception('Failed to fetch folder items');
+                }
+
+                $folder_data = $folder_resp['data'];
+
+                // 存入缓存
+                set_transient($cache_key, $folder_data, BilibiliFavListCron::CACHE_EXPIRY);
+                set_transient($cache_key . '_expire', time() + BilibiliFavListCron::CACHE_EXPIRY, BilibiliFavListCron::CACHE_EXPIRY);
+            } finally {
+                delete_transient($lock_key);
+            }
         }
-        
+
         $output = array(
             'code' => 0,
             'message' => 'success',
@@ -459,7 +605,7 @@ function favlist_bilibili(WP_REST_Request $request)
             )
         );
         return new WP_REST_Response($output, 200);
-        
+
     } catch (Exception $e) {
         error_log('BilibiliFavList API error: ' . $e->getMessage());
         $output = array(
@@ -479,31 +625,44 @@ function favlist_bilibili_folders(WP_REST_Request $request)
         );
         return new WP_REST_Response($output, 401);
     }
-    
+
+    if (!sakura_external_api_rate_limit('favlist_bilibili_folders', 30, 60)) {
+        return sakura_external_api_rate_limited_response();
+    }
+
     try {
         // 先尝试从缓存获取数据
         $folders_data = BilibiliFavListCron::get_cache('bilibili_favlist_folders');
-        
+
         // 如果没有缓存或缓存过期，则从API获取并更新缓存
         if ($folders_data === false) {
-            $bgm = new \Sakura\API\BilibiliFavList();
-            $folders_resp = $bgm->fetch_folder_api();
-            
-            if (!$folders_resp) {
-                throw new Exception('Failed to fetch folders');
+            $lock_key = 'bilibili_favlist_folders_lock';
+            if (get_transient($lock_key)) {
+                return sakura_external_api_rate_limited_response();
             }
-            
-            if (!isset($folders_resp['data']) || $folders_resp['data'] === null) {
-                throw new Exception('No folder data returned from API');
+            set_transient($lock_key, 1, 20);
+            try {
+                $bgm = new \Sakura\API\BilibiliFavList();
+                $folders_resp = $bgm->fetch_folder_api();
+
+                if (!$folders_resp) {
+                    throw new Exception('Failed to fetch folders');
+                }
+
+                if (!isset($folders_resp['data']) || $folders_resp['data'] === null) {
+                    throw new Exception('No folder data returned from API');
+                }
+
+                $folders_data = $folders_resp['data'];
+
+                // 存入缓存
+                set_transient('bilibili_favlist_folders', $folders_data, BilibiliFavListCron::CACHE_EXPIRY);
+                set_transient('bilibili_favlist_folders_expire', time() + BilibiliFavListCron::CACHE_EXPIRY, BilibiliFavListCron::CACHE_EXPIRY);
+            } finally {
+                delete_transient($lock_key);
             }
-            
-            $folders_data = $folders_resp['data'];
-            
-            // 存入缓存
-            set_transient('bilibili_favlist_folders', $folders_data, BilibiliFavListCron::CACHE_EXPIRY);
-            set_transient('bilibili_favlist_folders_expire', time() + BilibiliFavListCron::CACHE_EXPIRY, BilibiliFavListCron::CACHE_EXPIRY);
         }
-        
+
         $output = array(
             'code' => 0,
             'message' => 'success',
@@ -514,7 +673,7 @@ function favlist_bilibili_folders(WP_REST_Request $request)
             )
         );
         return new WP_REST_Response($output, 200);
-        
+
     } catch (Exception $e) {
         error_log('BilibiliFavList Folders API error: ' . $e->getMessage());
         $output = array(
@@ -532,6 +691,25 @@ function meting_aplayer(WP_REST_Request $request)
     $wpnonce = sanitize_text_field($request->get_param('_wpnonce')) ?: null;
     $meting_nonce = sanitize_text_field($request->get_param('meting_nonce')) ?: null;
 
+    if (!in_array($type, array('song', 'playlist', 'lyric', 'pic', 'url'), true)) {
+        return new WP_REST_Response(array(
+            'status' => 400,
+            'success' => false,
+            'message' => 'Unsupported music request type.'
+        ), 400);
+    }
+
+    if ($type === 'playlist') {
+        $configured_playlist_id = sanitize_text_field((string) (iro_opt('aplayer_playlistid') ?: '5380675133'));
+        if ($id === '' || $id !== $configured_playlist_id) {
+            return new WP_REST_Response(array(
+                'status' => 403,
+                'success' => false,
+                'message' => 'Playlist is not configured for this request.'
+            ), 403);
+        }
+    }
+
     // 必须提供至少一个有效 nonce，否则拒绝
     $wpnonce_valid = $wpnonce && wp_verify_nonce($wpnonce, 'wp_rest');
     $meting_nonce_valid = $meting_nonce && wp_verify_nonce($meting_nonce, $type . '#:' . $id);
@@ -544,8 +722,21 @@ function meting_aplayer(WP_REST_Request $request)
         );
         $response = new WP_REST_Response($output, 403);
     } else {
-        $Meting_API = new \Sakura\API\Aplayer();
-        $data = $Meting_API->get_data($type, $id);
+        if (!sakura_external_api_rate_limit('meting_aplayer', 120, 60)) {
+            return sakura_external_api_rate_limited_response();
+        }
+        // `playlist` uses the site-configured playlist ID inside Aplayer, so
+        // do not let arbitrary request IDs bypass the shared cache.
+        $cache_id = $type === 'playlist' ? 'configured' : $id;
+        $cache_key = 'sakura_meting_' . md5($type . '|' . $cache_id);
+        $data = get_transient($cache_key);
+        if ($data === false) {
+            $Meting_API = new \Sakura\API\Aplayer();
+            $data = $Meting_API->get_data($type, $id);
+            // Keep the proxy from repeatedly calling the upstream music API.
+            // The generated playlist URLs remain valid for the nonce lifetime.
+            set_transient($cache_key, $data, 5 * MINUTE_IN_SECONDS);
+        }
         if ($type === 'playlist') {
             $response = new WP_REST_Response($data, 200);
             // 不要缓存过久：链接里的 nonce 会过期，导致 LRC/音频 403

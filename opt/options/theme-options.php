@@ -33,6 +33,51 @@ $project_support_link = sprintf(
     esc_url(IRO_PROJECT_URL . '/issues'),
     esc_html__('Get help on GitHub', 'sakurairo_csf')
 );
+$gallery_init_url = wp_nonce_url(admin_url('admin.php?iro_act=gallery_init'), 'iro_gallery_action');
+$gallery_webp_url = wp_nonce_url(admin_url('admin.php?iro_act=gallery_webp'), 'iro_gallery_action');
+
+if (!function_exists('iro_get_searchable_custom_post_type_options')) {
+  function iro_get_searchable_custom_post_type_options() {
+    $options = array();
+
+    foreach ((array) get_post_types(array('public' => true), 'objects') as $post_type => $post_type_object) {
+      if (in_array($post_type, array('post', 'page', 'shuoshuo'), true)
+        || empty($post_type_object->publicly_queryable)
+        || !empty($post_type_object->exclude_from_search)) {
+        continue;
+      }
+
+      $key = sanitize_key($post_type);
+      $options[$key] = !empty($post_type_object->labels->singular_name)
+        ? $post_type_object->labels->singular_name
+        : $key;
+    }
+
+    return $options;
+  }
+}
+
+add_filter('csf_iro_options_sections', function ($sections) {
+  $options = iro_get_searchable_custom_post_type_options();
+  $defaults = array_keys($options);
+
+  foreach ($sections as &$section) {
+    if (empty($section['fields']) || !is_array($section['fields'])) {
+      continue;
+    }
+
+    foreach ($section['fields'] as &$field) {
+      if (!empty($field['id']) && $field['id'] === 'search_custom_post_types') {
+        $field['options'] = $options;
+        $field['default'] = $defaults;
+      }
+    }
+    unset($field);
+  }
+  unset($section);
+
+  return $sections;
+});
 
   if ( ! function_exists( 'iro_validate_optional_url' ) ) {
     function iro_validate_optional_url( $value ) {
@@ -1089,6 +1134,17 @@ $project_support_link = sprintf(
       ),
 
       array(
+        'id' => 'search_custom_post_types',
+        'type' => 'checkbox',
+        'title' => __('Custom post types in search results','sakurairo_csf'),
+        'desc' => __('Choose which public custom post types are included in theme search. Types excluded from search by WordPress are not listed here.','sakurairo_csf'),
+        'options' => array(),
+        'default' => array(),
+        'check_all' => true,
+        'empty_message' => __('No searchable custom post types are registered.','sakurairo_csf'),
+      ),
+
+      array(
         'id' => 'only_admin_can_search_pages',
         'type' => 'switcher',
         'title' => __('Only administrators can search pages','sakurairo_csf'),
@@ -1739,11 +1795,11 @@ $project_support_link = sprintf(
       array(
         'type'    => 'content',
         'title' => __('Built-in Gallery controllers','sakurairo_csf'),
-        'content' => __('<a href="./admin.php?iro_act=gallery_init" target="_blank">Initlize/Rebuild index</a> | <a href="./admin.php?iro_act=gallery_webp" target="_blank">Refomart images to webp</a>'
+        'content' => sprintf(__('<a href="%1$s" target="_blank">Initlize/Rebuild index</a> | <a href="%2$s" target="_blank">Refomart images to webp</a>'
         . '<br>After initlized,put images in `wp-content/uploads/iro_gallery/img` and then click to rebuild the index.'
         . '<br>You can use folders to categorize content, but please rebuild the index after the location of the relevant content changes.'
         . '<br>Please make sure that the working directory is readable and writable when using relevant functions.',
-        'sakurairo_csf'),
+        'sakurairo_csf'), esc_url($gallery_init_url), esc_url($gallery_webp_url)),
         'dependency' => array( 'random_graphs_options', '==', 'gallery', '', 'true' ),
       ),
 

@@ -96,46 +96,54 @@ class Bilibili
     }
     private static function anchor_pagination_next(string $href)
     {
-        return '<a class="pagination-next" data-href="' . $href . '"><i class="fa-solid fa-guitar"></i>' . __('Load More', 'sakurairo') . '</a>';
+        return '<a class="pagination-next" data-href="' . esc_url($href) . '"><i class="fa-solid fa-guitar"></i>' . __('Load More', 'sakurairo') . '</a>';
     }
     private static function bangumi_item(array $item, $percent)
     {
-        //in_array('index_show','new_ep')
+        $season_id = absint($item['season_id'] ?? 0);
+        $cover = esc_url(str_replace('http://', 'https://', (string) ($item['cover'] ?? '')));
+        $title = (string) ($item['title'] ?? '');
+        $evaluate = (string) ($item['evaluate'] ?? '');
+        $episode = (string) ($item['new_ep']['index_show'] ?? '');
+        $percent = min(100, max(0, (float) $percent));
+
         return '<div class="column">' .
-            '<a class="bangumi-item" href="https://bangumi.bilibili.com/anime/' . $item['season_id'] . '/" target="_blank" rel="nofollow">'
-            .lazyload_img(str_replace('http://', 'https://', $item['cover']),'bangumi-image',array('alt'=>$item['title'],'referrerpolicy'=>"no-referrer")).
+            '<a class="bangumi-item" href="' . esc_url('https://bangumi.bilibili.com/anime/' . $season_id . '/') . '" target="_blank" rel="nofollow">'
+            . lazyload_img($cover, 'bangumi-image', array('alt' => $title, 'referrerpolicy' => 'no-referrer')) .
             '<div class="bangumi-info">' .
-            '<h3 class="bangumi-title" title="' . $item['title'] . '">' . $item['title'] . '</h3>'
-            . '<div class="bangumi-summary"> ' . $item['evaluate'] . ' </div>' .
-            '<div class="bangumi-status">'
-            . '<div class="bangumi-status-bar" style="width: ' . $percent . '%"></div>'
-            . '<p>' . ($item['new_ep']['index_show'] ?? '').  '</p>'
-            . '</div>'
-            . '</div>'
-            . '</a>'
-            . '</div>';
+            '<h3 class="bangumi-title" title="' . esc_attr($title) . '">' . esc_html($title) . '</h3>' .
+            '<div class="bangumi-summary"> ' . esc_html($evaluate) . ' </div>' .
+            '<div class="bangumi-status">' .
+            '<div class="bangumi-status-bar" style="width: ' . esc_attr($percent) . '%"></div>' .
+            '<p>' . esc_html($episode) . '</p>' .
+            '</div>' .
+            '</div>' .
+            '</a>' .
+            '</div>';
     }
     private static function get_percent(array $item)
     {
         $percent = 0;
-        if (preg_match('/看完/m', $item["progress"], $matches_finish)) {
+        $progress_text = (string) ($item['progress'] ?? '');
+        $matches_new = array();
+        if (preg_match('/看完/m', $progress_text, $matches_finish)) {
             $percent = 100;
         } else {
-            preg_match('/第(\d+)./m', $item['progress'], $matches_progress);
-            if (isset($item["new_ep"]['index_show'])) {
-                preg_match('/第(\d+)./m', $item["new_ep"]['index_show'], $matches_new);
+            preg_match('/第(\d+)./m', $progress_text, $matches_progress);
+            if (isset($item['new_ep']['index_show'])) {
+                preg_match('/第(\d+)./m', (string) $item['new_ep']['index_show'], $matches_new);
             }
             if (isset($matches_progress[1])) {
                 $progress = is_numeric($matches_progress[1]) ? $matches_progress[1] : 0;
             } else {
                 $progress = 0;
             }
-            $total = (isset($matches_new[1]) && is_numeric($matches_new[1])) ? $matches_new[1] : $item['total_count'];
+            $total = (isset($matches_new[1]) && is_numeric($matches_new[1])) ? (float) $matches_new[1] : (float) ($item['total_count'] ?? 0);
             if ($total == 0) {
                 //电影类剧集$total可能得到0
                 $percent = 0;
             } else {
-                $percent = $progress / $total * 100;
+                $percent = min(100, max(0, $progress / $total * 100));
             }
         }
         return $percent;

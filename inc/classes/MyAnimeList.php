@@ -96,13 +96,17 @@ class MyAnimeList
 
 	private static function get_item_details(array $item)
 	{
+		$url = esc_url('https://myanimelist.net' . (string) ($item['anime_url'] ?? ''));
+		$title = (string) ($item['anime_title'] ?? '');
+		$title_eng = (string) ($item['anime_title_eng'] ?? '');
+		$image = MyAnimeList::get_image((string) ($item['anime_image_path'] ?? ''));
 
 		return '<div class="column">' .
-		       '<a class="bangumi-item" href="https://myanimelist.net' . $item['anime_url'] . '/" target="_blank" rel="nofollow">'
-		       .lazyload_img(MyAnimeList::get_image($item['anime_image_path']),'bangumi-image',array('alt'=>$item['anime_title'])).
+		       '<a class="bangumi-item" href="' . $url . '" target="_blank" rel="nofollow">'
+		       . lazyload_img($image, 'bangumi-image', array('alt' => $title)) .
 		       '<div class="bangumi-info">' .
-		       '<h3 class="bangumi-title" title="' . $item['anime_title'] . '">' . $item['anime_title'] . '</h2>' .
-		       '<div class="bangumi-summary"> ' . $item['anime_title_eng'] . ' </div>' .
+		       '<h3 class="bangumi-title" title="' . esc_attr($title) . '">' . esc_html($title) . '</h3>' .
+		       '<div class="bangumi-summary"> ' . esc_html($title_eng) . ' </div>' .
 		       '<div class="bangumi-status">' .
 		       MyAnimeList::bangumi_status($item) .
 		       '</div>' .
@@ -113,19 +117,23 @@ class MyAnimeList
 
 	private static function get_image(string $image_path)
 	{
-		preg_match('/\/anime(.*?)\./', $image_path, $output);
-		return "https://cdn.myanimelist.net/images/anime/$output[1].jpg";
+		if (!preg_match('/\/anime(.*?)\./', $image_path, $output) || empty($output[1])) {
+			return '';
+		}
+		return esc_url('https://cdn.myanimelist.net/images/anime/' . rawurlencode($output[1]) . '.jpg');
 	}
 
 	private static function bangumi_status(array $item)
 	{
-		switch($item['status'])
+		$watched = absint($item['num_watched_episodes'] ?? 0);
+		$total = absint($item['anime_num_episodes'] ?? 0);
+		switch(absint($item['status'] ?? 0))
 		{
 			case 2: // Completed
 			{
 				return '<div class="bangumi-status-bar" style="width: 100%; background: #5cb85c;"></div>' .
 				       '<p>' .
-				       __('Finished ', 'sakurairo') . $item['num_watched_episodes'] . '/' . $item['anime_num_episodes'] .
+				       __('Finished ', 'sakurairo') . $watched . '/' . $total .
 				       '</p>';
 			}
 			case 1: // Watching
@@ -134,7 +142,7 @@ class MyAnimeList
 				       MyAnimeList::status_percent($item) .
 				       '%; background: #0275d8;"></div>' .
 				       '<p>' .
-				       __('Watching ', 'sakurairo') . $item['num_watched_episodes'] . '/' . $item['anime_num_episodes'] .
+				       __('Watching ', 'sakurairo') . $watched . '/' . $total .
 				       '</p>';
 			}
 			case 6: // Plan to watch
@@ -150,7 +158,7 @@ class MyAnimeList
 				       MyAnimeList::status_percent($item) .
 				       '%; background: #d9534f;"></div>' .
 				       '<p>' .
-				       __('Dropped ', 'sakurairo') . $item['num_watched_episodes'] . '/' . $item['anime_num_episodes'] .
+				       __('Dropped ', 'sakurairo') . $watched . '/' . $total .
 				       '</p>';
 			}
 			case 3: // On Hold
@@ -159,7 +167,7 @@ class MyAnimeList
 				       MyAnimeList::status_percent($item) .
 				       '%; background: #f0ad4e;"></div>' .
 				       '<p>' .
-				       __('Paused ', 'sakurairo') . $item['num_watched_episodes'] . '/' . $item['anime_num_episodes'] .
+				       __('Paused ', 'sakurairo') . $watched . '/' . $total .
 				       '</p>';
 			}
 			default: // TODO: other possible status code
@@ -171,13 +179,15 @@ class MyAnimeList
 
 	private static function status_percent(array $item)
 	{
-		if ($item['anime_num_episodes'] == 0)
+		$total = absint($item['anime_num_episodes'] ?? 0);
+		$watched = absint($item['num_watched_episodes'] ?? 0);
+		if ($total === 0)
 		{
 			return 0;
 		}
 		else
 		{
-			return ($item['num_watched_episodes']/$item['anime_num_episodes']) * 100;
+			return min(100, ($watched / $total) * 100);
 		}
 	}
 }

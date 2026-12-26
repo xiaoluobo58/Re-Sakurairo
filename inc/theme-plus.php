@@ -711,14 +711,35 @@ add_filter('rest_prepare_comment', function ($response, $comment) {
 }, 10, 2);
 
 add_filter('rest_comment_query', function ($args) {
-    if (isset($args['search']) && $args['search'] !== '') {
+    // The public comments endpoint must never enumerate private comments.
+    // Moderators can still use the REST endpoint for moderation workflows.
+    if (!current_user_can('moderate_comments')) {
         $public_comments = array('key' => '_private', 'compare' => 'NOT EXISTS');
-        $args['meta_query'] = empty($args['meta_query'])
-            ? array($public_comments)
-            : array('relation' => 'AND', $args['meta_query'], $public_comments);
+        $meta_query = isset($args['meta_query']) && is_array($args['meta_query'])
+            ? $args['meta_query']
+            : array();
+        $meta_query['relation'] = 'AND';
+        $meta_query[] = $public_comments;
+        $args['meta_query'] = $meta_query;
+        // Older private comments also use the iro_private_* approval prefix,
+        // which cannot be represented by a normal meta_query.
+        $args['sakurairo_exclude_private_comments'] = true;
     }
     return $args;
 });
+
+add_filter('comments_clauses', function ($clauses, $query) {
+    if (empty($query->query_vars['sakurairo_exclude_private_comments'])) {
+        return $clauses;
+    }
+    global $wpdb;
+    $private_prefix = $wpdb->esc_like('iro_private_') . '%';
+    $clauses['where'] .= $wpdb->prepare(
+        " AND {$wpdb->comments}.comment_approved NOT LIKE %s",
+        $private_prefix
+    );
+    return $clauses;
+}, 10, 2);
 
 add_filter('xmlrpc_prepare_comment', function ($data, $comment) {
     if (sakurairo_comment_is_private($comment) && !sakurairo_can_view_private_comment($comment)) {

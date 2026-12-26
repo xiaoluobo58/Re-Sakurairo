@@ -163,6 +163,10 @@ if ( ! class_exists( 'CSF_Options' ) ) {
 
     public function ajax_save() {
 
+      if ( ! current_user_can( $this->args['menu_capability'] ) ) {
+        wp_send_json_error( array( 'error' => esc_html__( 'Error: You do not have permission to do that.', 'sakurairo_csf' ) ), 403 );
+      }
+
       $result = $this->set_options( true );
 
       if ( ! $result ) {
@@ -202,6 +206,11 @@ if ( ! class_exists( 'CSF_Options' ) ) {
 
     // set options
     public function set_options( $ajax = false ) {
+
+      if ( ( $ajax || isset( $_POST['csf_options_data'] ) || isset( $_POST[$this->unique] ) )
+        && ! current_user_can( $this->args['menu_capability'] ) ) {
+        return false;
+      }
 
       // XSS ok.
       // No worries, This "POST" requests is sanitizing in the below foreach. see #L337 - #L341

@@ -193,10 +193,6 @@ class gallery
         $imgParam = sanitize_text_field($request->get_param('img')) ?: '';
         $imageList = json_decode(file_get_contents($this->image_list), true);
 
-        if (empty($imageList)) {
-            $this->init(true);
-        }
-
         $error_info = array(
             'status' => 500,
             "success" => false,
@@ -205,7 +201,7 @@ class gallery
         $error = new \WP_REST_Response($error_info, 500);
         $error->set_status(500);
 
-        if (!empty($imageList)) {
+        if (is_array($imageList) && !empty($imageList)) {
             //img参数优先获取long或wide
             if ($imgParam == 'l' && !empty($imageList['long'])) {
                 $random_image = $imageList['long'][array_rand($imageList['long'])];

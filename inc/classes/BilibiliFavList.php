@@ -137,7 +137,7 @@ class BilibiliFavList
 			} else {
 				error_log("BilibiliFavList: folder_display failed, folder_id: " . $folder['id']);
 				$html .= '<div class="folder"><div class="folder-top">'
-					. '<div class="folder-detail"><h3>' . $folder['title'] . '</h3>'
+					. '<div class="folder-detail"><h3>' . esc_html((string) ($folder['title'] ?? '')) . '</h3>'
 					. __('Backend error', 'sakurairo') . "</div></div></div>";
 			}
 		}
@@ -149,17 +149,18 @@ class BilibiliFavList
 		if (!$folder_resp) {
 			return false;
 		}
-		
-		// 我们不再生成HTML，而是返回原始数据供前端JS处理
-		// 此处保留函数以避免兼容性问题，但我们的新UI不再使用此函数的输出
+
 		$folder_content_info = $folder_resp['data']['info'];
+		$cover = esc_url(str_replace('http://', 'https://', (string) ($folder_content_info['cover'] ?? '')));
+		$title = (string) ($folder_content_info['title'] ?? '');
+		$count = absint($folder_content_info['media_count'] ?? 0);
 		$html = '<div class="folder"><div class="folder-top">' .
-			lazyload_img(str_replace('http://', 'https://', $folder_content_info['cover']), 'folder-img', array('alt' => $folder_content_info['title'],'referrerpolicy'=>"no-referrer")) .
-			'<div class="folder-detail"><h3>' . $folder_content_info['title'] . '</h3>' .
-			'<p>' . __('Item count: ', 'sakurairo') . $folder_content_info['media_count'] . '</p>' .
-			'<button class="expand-button">' . __('Expand', 'sakurairo') . '</button></div></div>' .
+			lazyload_img($cover, 'folder-img', array('alt' => $title, 'referrerpolicy' => 'no-referrer')) .
+			'<div class="folder-detail"><h3>' . esc_html($title) . '</h3>' .
+			'<p>' . esc_html__('Item count: ', 'sakurairo') . $count . '</p>' .
+			'<button class="expand-button">' . esc_html__('Expand', 'sakurairo') . '</button></div></div>' .
 			'<hr><div class="folder-content">';
-		$load = BilibiliFavList::load_more(rest_url('sakura/v1/favlist/bilibili') . '?page=1' . '&folder_id=' . $folder_id);
+		$load = BilibiliFavList::load_more(rest_url('sakura/v1/favlist/bilibili') . '?page=1&folder_id=' . absint($folder_id));
 		return $html . $load . '</div></div></br>';
 	}
 
@@ -181,24 +182,24 @@ class BilibiliFavList
 
 	private static function folder_item_display(array $item)
 	{
-		if ($item['type'] == 24) {
-			$link = $item['link'];
+		if ((int) ($item['type'] ?? 0) === 24) {
+			$link = (string) ($item['link'] ?? '');
 		} else {
-			$link = "https://www.bilibili.com/video/" . $item['bvid'];
+			$link = 'https://www.bilibili.com/video/' . rawurlencode((string) ($item['bvid'] ?? ''));
 		}
 
-		$item['cover'] = str_replace("http://","https://",$item['cover']);
-		
-		// TODO: add lazyload to item-image with typescript
-		return '<div class="column"><a class="folder-item" href="' . $link . '" target="_blank" rel="nofollow">' .
-			'<img class="item-image" referrerpolicy="no-referrer" src="' . $item['cover'] . '">' .
-			'<div class="item-info"><h3 class="item-title" title="' . $item['title'] . '">' . $item['title'] . '</h3>' .
-			'<div class="item-intro" title="' . $item['intro'] . '">' . $item['intro'] . '</div>' .
+		$cover = esc_url(str_replace('http://', 'https://', (string) ($item['cover'] ?? '')));
+		$title = (string) ($item['title'] ?? '');
+		$intro = (string) ($item['intro'] ?? '');
+		return '<div class="column"><a class="folder-item" href="' . esc_url($link) . '" target="_blank" rel="nofollow">' .
+			'<img class="item-image" referrerpolicy="no-referrer" src="' . $cover . '">' .
+			'<div class="item-info"><h3 class="item-title" title="' . esc_attr($title) . '">' . esc_html($title) . '</h3>' .
+			'<div class="item-intro" title="' . esc_attr($intro) . '">' . esc_html($intro) . '</div>' .
 			'</div></a></div>';
 	}
 
 	private static function load_more($href)
 	{
-		return '<a class="load-more" data-href="' . $href . '"><i class="fa-solid fa-guitar"></i>' . __('Load More', 'sakurairo') . '</a>';
+		return '<a class="load-more" data-href="' . esc_url($href) . '"><i class="fa-solid fa-guitar"></i>' . __('Load More', 'sakurairo') . '</a>';
 	}
 }

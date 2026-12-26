@@ -61,6 +61,14 @@ if ( ! function_exists( 'csf_get_icons' ) ) {
 if ( ! function_exists( 'csf_export' ) ) {
   function csf_export() {
 
+    if ( ! current_user_can( 'manage_options' ) ) {
+      wp_die(
+        esc_html__( 'Error: You do not have permission to do that.', 'sakurairo_csf' ),
+        '',
+        array( 'response' => 403 )
+      );
+    }
+
     $nonce  = ( ! empty( $_GET[ 'nonce' ] ) ) ? sanitize_text_field( wp_unslash( $_GET[ 'nonce' ] ) ) : '';
     $unique = ( ! empty( $_GET[ 'unique' ] ) ) ? sanitize_text_field( wp_unslash( $_GET[ 'unique' ] ) ) : '';
 
@@ -98,6 +106,10 @@ if ( ! function_exists( 'csf_export' ) ) {
 if ( ! function_exists( 'csf_import_ajax' ) ) {
   function csf_import_ajax() {
 
+    if ( ! current_user_can( 'manage_options' ) ) {
+      wp_send_json_error( array( 'error' => esc_html__( 'Error: You do not have permission to do that.', 'sakurairo_csf' ) ), 403 );
+    }
+
     $nonce  = ( ! empty( $_POST[ 'nonce' ] ) ) ? sanitize_text_field( wp_unslash( $_POST[ 'nonce' ] ) ) : '';
     $unique = ( ! empty( $_POST[ 'unique' ] ) ) ? sanitize_text_field( wp_unslash( $_POST[ 'unique' ] ) ) : '';
     $data   = ( ! empty( $_POST[ 'data' ] ) ) ? wp_kses_post_deep( json_decode( wp_unslash( trim( $_POST[ 'data' ] ) ), true ) ) : array();
@@ -133,6 +145,10 @@ if ( ! function_exists( 'csf_import_ajax' ) ) {
  */
 if ( ! function_exists( 'csf_reset_ajax' ) ) {
   function csf_reset_ajax() {
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+      wp_send_json_error( array( 'error' => esc_html__( 'Error: You do not have permission to do that.', 'sakurairo_csf' ) ), 403 );
+    }
 
     $nonce  = ( ! empty( $_POST[ 'nonce' ] ) ) ? sanitize_text_field( wp_unslash( $_POST[ 'nonce' ] ) ) : '';
     $unique = ( ! empty( $_POST[ 'unique' ] ) ) ? sanitize_text_field( wp_unslash( $_POST[ 'unique' ] ) ) : '';

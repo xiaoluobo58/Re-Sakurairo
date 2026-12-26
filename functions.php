@@ -39,6 +39,12 @@ add_filter('option_iro_options', function ($options) {
 
 require get_template_directory() . '/opt/option-framework.php';
 
+// Custom post types are registered during init. Delay the options framework
+// until that point so dynamic settings fields can see all searchable types.
+remove_action('after_setup_theme', array('Sakurairo_CSF', 'setup'));
+remove_action('init', array('Sakurairo_CSF', 'setup'), 10);
+add_action('init', array('Sakurairo_CSF', 'setup'), 99);
+
 if (!function_exists('iro_opt')) {
     $GLOBALS['iro_options'] = get_option('iro_options');
     function iro_opt($option = '', $default = null)
@@ -934,7 +940,7 @@ function get_the_link_items($id = null)
                 $status_class = 'link-status-failure';
             }
 
-            $output .= '<li class="link-item ' . $status_class . '"><a class="link-item-inner effect-apollo" href="' . $bookmark->link_url . '" title="' . $bookmark->link_description . '" target="_blank" rel="friend"><div class="link-avatar-wrapper"><img alt="friend_avator" class="lazyload" onerror="imgError(this,1)" data-src="' . $bookmark->link_image . '" src="' . iro_opt('load_in_svg') . '"></div><span class="sitename" style="' . $bookmark->link_notes . '">' . $bookmark->link_name . '</span><div class="linkdes">' . $bookmark->link_description . '</div></a></li>';
+            $output .= '<li class="link-item ' . esc_attr($status_class) . '"><a class="link-item-inner effect-apollo" href="' . esc_url($bookmark->link_url) . '" title="' . esc_attr($bookmark->link_description) . '" target="_blank" rel="friend"><div class="link-avatar-wrapper"><img alt="friend_avator" class="lazyload" onerror="imgError(this,1)" data-src="' . esc_url($bookmark->link_image) . '" src="' . esc_url(iro_opt('load_in_svg')) . '"></div><span class="sitename" style="' . esc_attr($bookmark->link_notes) . '">' . esc_html($bookmark->link_name) . '</span><div class="linkdes">' . esc_html($bookmark->link_description) . '</div></a></li>';
         }
         $output .= '</ul>';
     }
@@ -965,9 +971,9 @@ function get_link_items() {
             continue;
         }
         
-        $result .= '<h3 class="link-title"><span class="link-fix">' . $linkcat->name . '</span></h3>';
+        $result .= '<h3 class="link-title"><span class="link-fix">' . esc_html($linkcat->name) . '</span></h3>';
         if ($linkcat->description) {
-            $result .= '<div class="link-description">' . $linkcat->description . '</div>';
+            $result .= '<div class="link-description">' . wp_kses_post($linkcat->description) . '</div>';
         }
 
         $result .= get_the_link_items($linkcat->term_id);
@@ -2054,7 +2060,11 @@ function array_html_props(array $props)
 {
     $props_string = '';
     foreach ($props as $key => $value) {
-        $props_string .= ' ' . $key . '="' . $value . '"';
+        $attribute = sanitize_key((string) $key);
+        if ($attribute === '') {
+            continue;
+        }
+        $props_string .= ' ' . $attribute . '="' . esc_attr((string) $value) . '"';
     }
     return $props_string;
 }
@@ -4460,6 +4470,11 @@ function iro_action_operator()
     }
 
     $direct_info = sanitize_key($_GET['iro_act']);
+
+    if (in_array($direct_info, array('gallery_init', 'gallery_webp'), true)) {
+        // 这些操作会写入、转换图库文件，必须阻止跨站请求伪造。
+        check_admin_referer('iro_gallery_action');
+    }
 
     switch($direct_info){
         case 'bangumi' :

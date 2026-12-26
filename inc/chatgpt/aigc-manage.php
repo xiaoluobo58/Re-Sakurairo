@@ -298,7 +298,7 @@ function render_annotations_admin_page() {
                     e.preventDefault();
                     const postId = this.dataset.postId;
                     const xhr = new XMLHttpRequest();
-                    xhr.open('GET', ajaxurl + '?action=get_post_annotations&post_id=' + postId);
+                    xhr.open('GET', ajaxurl + '?action=get_post_annotations&post_id=' + encodeURIComponent(postId) + '&_wpnonce=<?php echo esc_js(wp_create_nonce('get_post_annotations_nonce')); ?>');
                     xhr.onload = function() {
                         if (xhr.status === 200) {
                             try {
@@ -474,6 +474,11 @@ function generate_annotations_for_post($post_id) {
  * AJAX处理函数：获取文章注释
  */
 function ajax_get_post_annotations() {
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error(__('Access denied', 'sakurairo'), 403);
+    }
+    check_ajax_referer('get_post_annotations_nonce', '_wpnonce');
+
     $post_id = isset($_GET['post_id']) ? intval($_GET['post_id']) : 0;
     
     if (!$post_id) {
@@ -768,7 +773,7 @@ function render_summary_admin_page() {
                     e.preventDefault();
                     const postId = this.dataset.postId;
                     const xhr = new XMLHttpRequest();
-                    xhr.open('GET', ajaxurl + '?action=get_post_summary&post_id=' + postId);
+                    xhr.open('GET', ajaxurl + '?action=get_post_summary&post_id=' + encodeURIComponent(postId) + '&_wpnonce=<?php echo esc_js(wp_create_nonce('get_post_summary_nonce')); ?>');
                     xhr.onload = function() {
                         if (xhr.status === 200) {
                             try {
@@ -872,6 +877,11 @@ function get_posts_with_summary() {
  * AJAX处理函数：获取文章总结
  */
 function ajax_get_post_summary() {
+    if (!current_user_can('manage_options')) {
+        wp_send_json_error(__('Access denied', 'sakurairo'), 403);
+    }
+    check_ajax_referer('get_post_summary_nonce', '_wpnonce');
+
     $post_id = isset($_GET['post_id']) ? intval($_GET['post_id']) : 0;
     
     if (!$post_id) {

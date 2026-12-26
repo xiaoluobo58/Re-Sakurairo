@@ -22,6 +22,10 @@ function personal_local_music_extensions() {
     return array('mp3', 'flac', 'm4a', 'mp4', 'aac', 'ogg', 'oga', 'wav', 'webm');
 }
 
+function personal_local_music_image_extensions() {
+    return array('jpg', 'jpeg', 'png', 'webp', 'gif');
+}
+
 /**
  * 相对路径 → 绝对路径；拒绝穿越曲库根之外
  */
@@ -158,7 +162,7 @@ function personal_local_music_decode_entities($s) {
 function personal_local_music_clean_text($s) {
     $s = personal_local_music_decode_entities($s);
     $s = personal_local_music_decode_entities($s);
-    return trim($s);
+    return trim(wp_strip_all_tags($s));
 }
 
 function personal_local_music_tag_string($value) {
@@ -524,6 +528,14 @@ function personal_local_music_tracks() {
 }
 
 function personal_local_music_playlist() {
+    $cache_key = 'sakura_local_music_playlist_' . md5(personal_local_music_root());
+    if (function_exists('get_transient')) {
+        $cached = get_transient($cache_key);
+        if (is_array($cached)) {
+            return $cached;
+        }
+    }
+
     $list = array();
     foreach (personal_local_music_tracks() as $track) {
         $rel = $track['rel'];
@@ -540,6 +552,11 @@ function personal_local_music_playlist() {
             // 便于调试/二次开发
             'id'     => personal_local_music_id($rel),
         );
+    }
+
+    if (function_exists('set_transient')) {
+        // ID3 解析和递归扫描都可能很昂贵，避免匿名请求反复触发。
+        set_transient($cache_key, $list, 5 * MINUTE_IN_SECONDS);
     }
     return $list;
 }
@@ -586,6 +603,19 @@ function personal_local_music_rest(WP_REST_Request $request) {
         return new WP_REST_Response(array('message' => 'Bad id'), 400);
     }
 
+    // ID 只允许指向播放器需要的文件类型，避免把配置、备份和其他文档
+    // 当作 raw/url 接口公开。路径边界校验仍由 personal_local_music_abs 完成。
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+    if (in_array($type, array('url', 'lyric', 'embedcover'), true) && !in_array($ext, personal_local_music_extensions(), true)) {
+        return new WP_REST_Response(array('message' => 'Unsupported media'), 403);
+    }
+    if (in_array($type, array('raw', 'pic'), true) && !in_array($ext, personal_local_music_image_extensions(), true)) {
+        // pic 的 id 是音频路径，下面会在处理 name 后再次验证封面扩展名。
+        if ($type !== 'pic' || !in_array($ext, personal_local_music_extensions(), true)) {
+            return new WP_REST_Response(array('message' => 'Unsupported media'), 403);
+        }
+    }
+
     if ($type === 'lyric') {
         // 与网易云 Meting 成功路径完全一致：
         // set_data(LRC 字符串) → WP JSON 编码 → APlayer JSON.parse
@@ -624,7 +654,8 @@ function personal_local_music_rest(WP_REST_Request $request) {
                 $relDir = dirname(str_replace('\\', '/', $rel));
                 $coverRel = ($relDir === '.' || $relDir === '') ? $name : $relDir . '/' . $name;
                 $coverAbs = personal_local_music_abs($coverRel);
-                if ($coverAbs !== false) {
+                $coverExt = strtolower(pathinfo($coverRel, PATHINFO_EXTENSION));
+                if ($coverAbs !== false && in_array($coverExt, personal_local_music_image_extensions(), true)) {
                     $abs = $coverAbs;
                 }
             }
@@ -634,7 +665,8 @@ function personal_local_music_rest(WP_REST_Request $request) {
             return new WP_REST_Response(array('message' => 'Not found'), 404);
         }
 
-        $mime = wp_check_filetype($abs)['type'];
+        $fileType = wp_check_filetype($abs);
+        $mime = isset($fileType['type']) ? $fileType['type'] : '';
         if (empty($mime)) {
             $mime = 'application/octet-stream';
         }

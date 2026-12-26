@@ -13,9 +13,23 @@ EOS;
 
         if (iro_opt('live_search_comment')) {
             // Build comment results from current visibility, independent of the shared post cache.
-            $comments = get_comments(array('status' => 'approve', 'post_status' => 'publish'));
+            // Bound the public search workload. The endpoint is rate-limited,
+            // but an unbounded comment query would still be expensive on large sites.
+            $comments = get_comments(array(
+                'status' => 'approve',
+                'post_status' => 'publish',
+                'number' => 200,
+                'orderby' => 'comment_date_gmt',
+                'order' => 'DESC',
+            ));
             foreach ($comments as $comment) {
                 if (get_post_field('post_password', $comment->comment_post_ID, 'raw') !== '') {
+                    continue;
+                }
+                // Private comments must not be discoverable through the public search
+                // endpoint. Returning a placeholder still leaks the author and the
+                // existence of the private comment.
+                if (\sakurairo_comment_is_private($comment)) {
                     continue;
                 }
                 $output[] = array(
@@ -23,9 +37,7 @@ EOS;
                     "link" => get_comment_link($comment),
                     "title" => get_the_title($comment->comment_post_ID),
                     "comments" => "",
-                    "text" => \sakurairo_comment_is_private($comment)
-                        ? get_comment_author($comment) . ": " . __('The comment is private', 'sakurairo')
-                        : str_replace($vowels, ' ', preg_replace($regex, ' ', get_comment_author($comment) . "：" . $comment->comment_content))
+                    "text" => str_replace($vowels, ' ', preg_replace($regex, ' ', get_comment_author($comment) . "：" . $comment->comment_content))
                 );
             }
         }

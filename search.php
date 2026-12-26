@@ -17,6 +17,7 @@ get_header(); ?>
     $search_query = get_search_query();
     $sticky_posts = get_option('sticky_posts');
     $show_pages_filter = true;
+    $posts_per_page = 10;
 
     // 默认勾选的选项
     $default_checked = array('post');
@@ -36,8 +37,46 @@ get_header(); ?>
         $show_pages_filter = false;
     }
 
-    // 获取当前查询参数中的content_type内容
-    $content_types = isset($_GET['content_type']) ? array_map('sanitize_key', explode(',', wp_unslash($_GET['content_type']))) : $default_checked;
+    // 纳入公开、可查询且未声明 exclude_from_search 的自定义文章类型。
+    // 页面和说说仍由主题选项单独控制。
+    $custom_search_types = array();
+    $custom_search_labels = array();
+    foreach ((array) get_post_types(array('public' => true), 'objects') as $post_type => $post_type_object) {
+        if (in_array($post_type, array('post', 'page', 'shuoshuo'), true)
+            || empty($post_type_object->publicly_queryable)
+            || !empty($post_type_object->exclude_from_search)) {
+            continue;
+        }
+        $custom_search_types[] = sanitize_key($post_type);
+        $custom_search_labels[$post_type] = !empty($post_type_object->labels->singular_name)
+            ? $post_type_object->labels->singular_name
+            : $post_type;
+    }
+    $default_checked = array_values(array_unique(array_merge($default_checked, $custom_search_types)));
+
+    $enabled_custom_search_types = iro_opt('search_custom_post_types', $custom_search_types);
+    $enabled_custom_search_types = is_array($enabled_custom_search_types)
+        ? array_values(array_intersect($custom_search_types, array_map('sanitize_key', $enabled_custom_search_types)))
+        : $custom_search_types;
+    $default_checked = array_values(array_diff($default_checked, $custom_search_types));
+    $default_checked = array_values(array_unique(array_merge($default_checked, $enabled_custom_search_types)));
+
+    // 获取当前查询参数中的 content_type 内容。兼容复选框数组和逗号分隔字符串，
+    // 并限制到公开且可查询的文章类型，避免任意 post_type 被带入 WP_Query。
+    $allowed_content_types = $default_checked;
+    if (isset($_GET['content_type'])) {
+        $raw_content_types = wp_unslash($_GET['content_type']);
+        $raw_content_types = is_array($raw_content_types) ? $raw_content_types : explode(',', (string) $raw_content_types);
+        $content_types = array_values(array_intersect(
+            array_unique(array_map('sanitize_key', $raw_content_types)),
+            $allowed_content_types
+        ));
+    } else {
+        $content_types = $default_checked;
+    }
+    if (empty($content_types)) {
+        $content_types = $default_checked;
+    }
 
     // 搜索页标题
     if (!iro_opt('patternimg') || !get_random_bg_url()) : ?>
@@ -51,7 +90,8 @@ get_header(); ?>
         'post_type' => $content_types,
         'post_status' => 'publish',
         's' => $search_query,
-        'posts_per_page' => -1,
+        'posts_per_page' => $posts_per_page,
+        'paged' => $paged,
         'orderby' => 'relevance',
         'order' => 'DESC',
     );
@@ -96,6 +136,12 @@ get_header(); ?>
                         <input type="checkbox" name="content_type[]" value="page" onchange="applyFilter()" <?php echo in_array('page', $content_types) ? 'checked' : ''; ?>> <?php echo __('Page', 'sakurairo'); ?>
                     </label>
                 <?php endif; ?>
+
+                <?php foreach ($custom_search_types as $custom_type) : ?>
+                    <label>
+                        <input type="checkbox" name="content_type[]" value="<?php echo esc_attr($custom_type); ?>" onchange="applyFilter()" <?php echo in_array($custom_type, $content_types, true) ? 'checked' : ''; ?> <?php echo in_array($custom_type, $enabled_custom_search_types, true) ? '' : 'disabled'; ?>> <?php echo esc_html($custom_search_labels[$custom_type] ?? $custom_type); ?>
+                    </label>
+                <?php endforeach; ?>
             </form>
 
             <div id="filter-toggle" title="<?php echo __('If no option is selected, all results are retrieved by default', 'sakurairo'); ?>" onclick="applyFilter()">
@@ -125,7 +171,7 @@ get_header(); ?>
     </script>
 
     <?php
-    // 结果处理，排序，展示
+    // 结果处理，排序，展示。分页在 WP_Query 层完成，避免先加载全部结果再由 PHP 截取。
     $all_results = [];
     if ($all_results_query->have_posts()) :
         if (iro_opt('sticky_pinned_content')) {
@@ -151,10 +197,9 @@ get_header(); ?>
     wp_reset_postdata();
 
     // 内容分页
-    $total_results = count($all_results);
-    $posts_per_page = 10;
-    $total_pages = ceil($total_results / $posts_per_page);
-    $current_page_results = array_slice($all_results, ($paged - 1) * $posts_per_page, $posts_per_page);
+    $total_results = (int) $all_results_query->found_posts;
+    $total_pages = max(1, (int) $all_results_query->max_num_pages);
+    $current_page_results = $all_results;
 
     // 输出当前页内容
     if (!empty($current_page_results)) :
