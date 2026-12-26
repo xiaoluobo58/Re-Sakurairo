@@ -6,6 +6,9 @@ on:
     types: [update]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
   update:
@@ -15,16 +18,22 @@ jobs:
     steps:
       # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: Fuukei/Sakurairo_Scripts
+          # Pin the build input so a branch update cannot silently change the
+          # code executed with repository access. Bump this SHA deliberately.
+          ref: 6190189c38e71830dc2b14c467a4e6abc4c54b4d
           path: ./script
+          persist-credentials: false
 
       - name: Setup Node.js environment
-        uses: actions/setup-node@v4  
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
         
       - name: Cache node modules
-        uses: actions/cache@v4
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         env:
           cache-name: cache-node-modules
         with:
@@ -39,7 +48,7 @@ jobs:
       - name: Install dependencies
         run: |
           cd $GITHUB_WORKSPACE/script
-          yarn
+          yarn install --frozen-lockfile --ignore-scripts
         
       - name: Build bundle
         run: |
@@ -47,31 +56,26 @@ jobs:
           yarn build
         
       - name: Checkout self
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           path: ./theme
+          persist-credentials: false
         
       - name: Copy files
         run:  cp -r $GITHUB_WORKSPACE/script/dist/* $GITHUB_WORKSPACE/theme/js/
              
       
-      - name: Make Commit Message (Last Commit)
-        id: generate_commit_message
-        run:  |
-          cd $GITHUB_WORKSPACE/script
-          # Store the commit message directly into a temporary file or an environment variable
-          # for easier access. Using 'echo' and then 'cat' is fine too, but this is a direct approach.
-          COMMIT_MSG=$(git show -s --format=format:"last commit: %h by %aN,%n%B | %ci")
-          echo "::set-output name=message::${COMMIT_MSG}" # Set as an output for the step
-          
       - name: Commit and Push changes
-        uses: stefanzweifel/git-auto-commit-action@v6
-        with:
-          # Use the output from the previous step as the commit message
-          commit_message: ${{ steps.generate_commit_message.outputs.message }}
-          branch: preview
-          repository: ./theme
-          # The 'push' input defaults to true, so explicit setting is not strictly needed,
-          # but it's good for clarity if you want to be explicit.
-          commit_user_name: GitHub Actions Bot
-          commit_user_email: github-actions[bot]@users.noreply.github.com
+        working-directory: ./theme
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "GitHub Actions Bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add js/
+          if git diff --cached --quiet; then
+            echo "Bundle is already up to date"
+            exit 0
+          fi
+          git commit -m "Update JS bundle from pinned script revision"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:preview

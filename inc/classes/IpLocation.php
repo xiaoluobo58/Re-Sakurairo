@@ -28,7 +28,7 @@ class IpLocation
      */
     private function getIpLocationByIpApi ()
     {
-        if (empty($this->ip)) {
+        if (empty($this->ip) || !filter_var($this->ip, FILTER_VALIDATE_IP)) {
             return false;
         }
 
@@ -56,19 +56,25 @@ class IpLocation
         $lang = isset($languages[$lang])? $languages[$lang] : 'en';
         // 定义需要获取哪些信息，用法见接口文档
         $fields = '49177';
-        $url = "http://ip-api.com/json/$this->ip?fields=$fields&lang=$lang";
-        $response = wp_remote_get($url);
+        $url = 'https://ip-api.com/json/' . rawurlencode($this->ip) . "?fields=$fields&lang=$lang";
+        $response = wp_safe_remote_get($url, array(
+            'timeout' => 5,
+            'limit_response_size' => 65536,
+        ));
         // 检查响应
         if (is_wp_error($response)) {
             $errorMessage = $response->get_error_message();
             trigger_error('通过IP-API获取IP地理位置失败：' . $errorMessage, E_USER_WARNING);
             return false;
         } else {
+            if ((int) wp_remote_retrieve_response_code($response) !== 200) {
+                return false;
+            }
             $headers = wp_remote_retrieve_headers($response);
             // 请求剩余次数
-            $remainingAmount = $headers['X-Rl'];
+            $remainingAmount = isset($headers['X-Rl']) ? (int) $headers['X-Rl'] : PHP_INT_MAX;
             // 次数重置剩余时间
-            $resetTime = $headers['X-Ttl'];
+            $resetTime = isset($headers['X-Ttl']) ? max(1, (int) $headers['X-Ttl']) : HOUR_IN_SECONDS;
             // 防止超过速率限制
             if ($remainingAmount <= 2) {
                 set_transient('ip_location_rate_limit', 'is_limit', $resetTime);
@@ -76,13 +82,13 @@ class IpLocation
             // 处理响应数据
             $data = json_decode(wp_remote_retrieve_body($response), true);
             if (!empty($data)) {
-                if ($data['status'] == 'success') {
-                    $this->country = $data['country'] ? $data['country'] : '';
-                    $this->region = $data['regionName'] ? $data['regionName'] : '';
-                    $this->city = $data['city'] ? $data['city'] : '';
+                if (($data['status'] ?? '') == 'success') {
+                    $this->country = !empty($data['country']) ? (string) $data['country'] : '';
+                    $this->region = !empty($data['regionName']) ? (string) $data['regionName'] : '';
+                    $this->city = !empty($data['city']) ? (string) $data['city'] : '';
                     return true;
                 } else {
-                    $message = $data['message'];
+                    $message = $data['message'] ?? '';
                     trigger_error("通过IP-API获取IP地理位置失败：$message", E_USER_WARNING);
                     return false;
                 }
@@ -201,9 +207,9 @@ class IpLocationParse
     {
         $html = '';
         $html.= '<div class="ip-location">';
-        $html.= '<div class="ip-location-country">'.$this->country.'</div>';
-        $html.= '<div class="ip-location-region">'.$this->region.'</div>';
-        $html.= '<div class="ip-location-city">'.$this->city.'</div>';
+        $html.= '<div class="ip-location-country">'.esc_html($this->country).'</div>';
+        $html.= '<div class="ip-location-region">'.esc_html($this->region).'</div>';
+        $html.= '<div class="ip-location-city">'.esc_html($this->city).'</div>';
         $html.= '</div>';
         return $html;
     }

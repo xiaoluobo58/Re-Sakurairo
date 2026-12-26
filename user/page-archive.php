@@ -765,7 +765,7 @@ get_header();
 <div class="timeline-root" id="timeline-root">
 <?php
 $years = get_transient('time_archive');
-if (!$years) {
+if ($years === false) {
     $years = get_archive_info();
     set_transient('time_archive',$years,86400);
 }

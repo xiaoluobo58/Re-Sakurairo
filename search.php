@@ -13,9 +13,10 @@ get_header(); ?>
 	<main id="main" class="site-main" role="main">
     
     <?php
-    $paged = max(1, get_query_var('paged'));
+    // Prevent an unbounded page number from forcing expensive empty queries.
+    $paged = min(100, max(1, absint(get_query_var('paged'))));
     $search_query = get_search_query();
-    $sticky_posts = get_option('sticky_posts');
+    $sticky_posts = (array) get_option('sticky_posts', array());
     $show_pages_filter = true;
     $posts_per_page = 10;
 
@@ -92,6 +93,7 @@ get_header(); ?>
         's' => $search_query,
         'posts_per_page' => $posts_per_page,
         'paged' => $paged,
+        'has_password' => false,
         'orderby' => 'relevance',
         'order' => 'DESC',
     );
@@ -161,6 +163,9 @@ get_header(); ?>
 
         var searchParams = new URLSearchParams(window.location.search);
         searchParams.set('content_type', selected.join(','));
+        // A filter change starts a fresh result set. Keeping the old page can
+        // otherwise show an empty page after narrowing the content types.
+        searchParams.delete('paged');
         var newUrl = window.location.pathname + '?' + searchParams.toString();
 
         var the_filter = document.getElementById('the_filter');

@@ -344,21 +344,20 @@ function register_shuoshuo_post_type() {
 add_action('init', 'register_shuoshuo_post_type');
 
 function register_emotion_meta_boxes() {
+    $auth_callback = static function ($allowed, $meta_key, $object_id) {
+        return $object_id ? current_user_can('edit_post', (int) $object_id) : current_user_can('edit_posts');
+    };
     register_meta('post', 'emotion', array(
         'show_in_rest' => true,
         'single' => true,
         'type' => 'string',
-        'auth_callback' => function() {
-            return current_user_can('edit_posts');
-        }
+        'auth_callback' => $auth_callback
     ));
     register_meta('post', 'emotion_color', array(
         'show_in_rest' => true,
         'single' => true,
         'type' => 'string',
-        'auth_callback' => function() {
-            return current_user_can('edit_posts');
-        }
+        'auth_callback' => $auth_callback
     ));
 }
 add_action('init', 'register_emotion_meta_boxes');
@@ -408,21 +407,20 @@ function save_emotion_meta_box($post_id) {
 add_action('save_post', 'save_emotion_meta_box');
 
 function register_custom_meta_boxes() {
+    $auth_callback = static function ($allowed, $meta_key, $object_id) {
+        return $object_id ? current_user_can('edit_post', (int) $object_id) : current_user_can('edit_posts');
+    };
     register_meta('post', 'title_style', array(
         'show_in_rest' => true,
         'single' => true,
         'type' => 'string',
-        'auth_callback' => function() {
-            return current_user_can('edit_posts');
-        }
+        'auth_callback' => $auth_callback
     ));
     register_meta('post', 'license', array(
         'show_in_rest' => true,
         'single' => true,
         'type' => 'string',
-        'auth_callback' => function() {
-            return current_user_can('edit_posts');
-        }
+        'auth_callback' => $auth_callback
     ));
 }
 add_action('init', 'register_custom_meta_boxes');
@@ -760,7 +758,7 @@ if (!function_exists('akina_comment_format')) {
                                 <div class="right">
                                     <div class="info"><time datetime="<?php comment_date('Y-m-d'); ?>"><?php echo poi_time_since(strtotime($comment->comment_date), true); //comment_date(get_option('date_format'));  
                                                 ?></time><?= siren_get_useragent($comment->comment_agent); ?><?php echo mobile_get_useragent_icon($comment->comment_agent); ?>&nbsp;<?php if (iro_opt('comment_location')) {
-                                                        _e('Location', 'sakurairo'); /*来自*/?>: <?php echo \Sakura\API\IpLocationParse::getIpLocationByCommentId($comment->comment_ID);
+                                                        _e('Location', 'sakurairo'); /*来自*/?>: <?php echo esc_html(\Sakura\API\IpLocationParse::getIpLocationByCommentId($comment->comment_ID));
                                                     } ?>
                                     <?php if (current_user_can('manage_options') and (wp_is_mobile() == false)) {
                                         $comment_ID = $comment->comment_ID;
@@ -898,7 +896,7 @@ require_once get_template_directory() . "/inc/post_metas.php";
 
 function is_webp(): bool
 {
-    return (isset($_COOKIE['su_webp']) || (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'image/webp')));
+    return (isset($_COOKIE['su_webp']) || (isset($_SERVER['HTTP_ACCEPT']) && strpos($_SERVER['HTTP_ACCEPT'], 'image/webp') !== false));
 }
 
 /**
@@ -1446,11 +1444,15 @@ function comment_picture_support($content)
 {
     $content = str_replace('http://', 'https://', $content); // 干掉任何可能的 http
     $content = str_replace('{UPLOAD}', 'https://i.loli.net/', $content);
-    $content = str_replace('[/img][img]', '[/img^img]', $content);
-    $content = str_replace('[img]', '<br><img src="' . iro_opt('load_in_svg') . '" data-src="', $content);
-    $content = str_replace('[/img]', '" class="lazyload comment_inline_img" onerror="imgError(this)"><br>', $content);
-    $content = str_replace('[/img^img]', '" class="lazyload comment_inline_img" onerror="imgError(this)"><img src="' . iro_opt('load_in_svg') . '" data-src="', $content);
-    return $content;
+    $spinner = esc_url(iro_opt('load_in_svg', ''));
+    return preg_replace_callback('/\[img\](.*?)\[\/img\]/is', static function ($matches) use ($spinner) {
+        $image_url = esc_url(trim(wp_strip_all_tags($matches[1] ?? '')));
+        if ($image_url === '') {
+            return '';
+        }
+        return '<br><img src="' . $spinner . '" data-src="' . $image_url
+            . '" class="lazyload comment_inline_img" onerror="imgError(this)"><br>';
+    }, $content);
 }
 add_filter('comment_text', 'comment_picture_support');
 
@@ -1463,11 +1465,13 @@ add_filter('comment_text', 'comment_picture_support');
 // 贴吧
 
 function make_onclick_grin($name,$type,$before='',$after=''){
+    $name = esc_js((string) $name);
+    $type = esc_js((string) $type);
     $extra_params = "";
     if($before || $after){
-        $extra_params = ",'$before','$after'";
+        $extra_params = ", '" . esc_js((string) $before) . "', '" . esc_js((string) $after) . "'";
     }
-    return "onclick=\"grin('$name','$type'$extra_params)\"";
+    return 'onclick="' . esc_attr("grin('$name','$type'$extra_params)") . '"';
 }
 /**
  * 通过文件夹获取自定义表情列表，使用Transients来存储获得的列表，除非手动清除，数据永不过期。
@@ -1547,9 +1551,11 @@ function update_custom_smilies_list()
         return;
     }
 
-    if (!isset($_GET['update_custom_smilies'])) {
+    if (!isset($_GET['update_custom_smilies']) || !is_scalar($_GET['update_custom_smilies'])) {
         return;
     }
+
+    check_admin_referer('update_custom_smilies');
 
     $transient_name = sanitize_key($_GET['update_custom_smilies']);
 
@@ -1607,8 +1613,11 @@ function push_custom_smilies()
         } else {
             $smiley_url = $smiley['file_url'];
         }
-        $custom_smilies_panel = $custom_smilies_panel . '<span title="' . $smiley['base_name'].'" ' . make_onclick_grin($smiley['base_name'],'Math').'><img alt="custom_smilies" loading="lazy" style="height: 60px;" src="' . $smiley_url . '" /></span>';
-        $custom_smiliestrans['{{' . $smiley['base_name'] . '}}'] = '<span title="' . $smiley['base_name'] . '" ><img alt="custom_smilies" loading="lazy" style="height: 60px;" src="' . $smiley_url . '" /></span>';
+        $base_name = (string) ($smiley['base_name'] ?? '');
+        $safe_url = esc_url($smiley_url);
+        $safe_name = esc_attr($base_name);
+        $custom_smilies_panel .= '<span title="' . $safe_name . '" ' . make_onclick_grin($base_name, 'Math') . '><img alt="custom_smilies" loading="lazy" style="height: 60px;" src="' . $safe_url . '" /></span>';
+        $custom_smiliestrans['{{' . $base_name . '}}'] = '<span title="' . $safe_name . '" ><img alt="custom_smilies" loading="lazy" style="height: 60px;" src="' . $safe_url . '" /></span>';
     }
 
     return $custom_smilies_panel;
@@ -2118,17 +2127,20 @@ function html_tag_parser($content)
 
         //With Thumbnail: !{alt}(url)[th_url]
         if (preg_match_all('/\!\{.*?\)\[.*?\]/i', $content, $matches)) {
-            foreach ($matches as $result) {
+            foreach ($matches[0] as $result) {
                 $content = str_replace(
                     $result,
-                    preg_replace(
+                    preg_replace_callback(
                         '/!\{([^\{\}]+)*\}\(' . $url_regex . '\)\[' . $url_regex . '\]/i',
-                        '<a data-fancybox="gallery"
-                        data-caption="$1"
-                        class="fancybox"
-                        href="$2"
-                        alt="$1"
-                        title="$1"><img src="$7" target="_blank" rel="nofollow" class="fancybox"></a>',
+                        static function ($matches) {
+                            $alt = esc_attr($matches[1] ?? '');
+                            $href = esc_url($matches[2] ?? '');
+                            $thumbnail = esc_url($matches[7] ?? '');
+                            return '<a data-fancybox="gallery" data-caption="' . $alt
+                                . '" class="fancybox" href="' . $href . '" alt="' . $alt
+                                . '" title="' . $alt . '"><img src="' . $thumbnail
+                                . '" target="_blank" rel="nofollow" class="fancybox"></a>';
+                        },
                         $result
                     ),
                     $content
@@ -2137,14 +2149,16 @@ function html_tag_parser($content)
         }
 
         //Without Thumbnail :!{alt}(url)
-        $content = preg_replace(
+        $content = preg_replace_callback(
             '/!\{([^\{\}]+)*\}\(' . $url_regex . '\)/i',
-            '<a data-fancybox="gallery"
-                data-caption="$1"
-                class="fancybox"
-                href="$2"
-                alt="$1"
-                title="$1"><img src="$2" target="_blank" rel="nofollow" class="fancybox"></a>',
+            static function ($matches) {
+                $alt = esc_attr($matches[1] ?? '');
+                $href = esc_url($matches[2] ?? '');
+                return '<a data-fancybox="gallery" data-caption="' . $alt
+                    . '" class="fancybox" href="' . $href . '" alt="' . $alt
+                    . '" title="' . $alt . '"><img src="' . $href
+                    . '" target="_blank" rel="nofollow" class="fancybox"></a>';
+            },
             $content
         );
     }
@@ -2153,15 +2167,34 @@ function html_tag_parser($content)
         //Fancybox
         $url_regex = '((?:https?:\/\/|www\d{0,3}[.]|[a-z0-9.\-]+[.][a-z]{2,4}\/)(?:[^\s()<>]+|\(([^\s()<>]+|(\([^\s()<>]+\)))*\))+(?:\(([^\s()<>]+|(\([^\s()<>]+\)))*\)|[^\s`!()\[\]{};:\'".,<>?«»“”‘’]))';
         if (preg_match_all('/\!\{.*?\)\[.*?\]/i', $content, $matches)) {
-            foreach ($matches as $result) {
+            foreach ($matches[0] as $result) {
                 $content = str_replace(
                     $result,
-                    preg_replace('/!\{([^\{\}]+)*\}\(' . $url_regex . '\)\[' . $url_regex . '\]/i', '<a href="$2"><img src="$7" alt="$1" title="$1"></a>', $result),
+                    preg_replace_callback(
+                        '/!\{([^\{\}]+)*\}\(' . $url_regex . '\)\[' . $url_regex . '\]/i',
+                        static function ($matches) {
+                            $alt = esc_attr($matches[1] ?? '');
+                            $href = esc_url($matches[2] ?? '');
+                            $thumbnail = esc_url($matches[7] ?? '');
+                            return '<a href="' . $href . '"><img src="' . $thumbnail
+                                . '" alt="' . $alt . '" title="' . $alt . '"></a>';
+                        },
+                        $result
+                    ),
                     $content
                 );
             }
         }
-        $content = preg_replace('/!\{([^\{\}]+)*\}\(' . $url_regex . '\)/i', '<a href="$2"><img src="$2" alt="$1" title="$1"></a>', $content);
+        $content = preg_replace_callback(
+            '/!\{([^\{\}]+)*\}\(' . $url_regex . '\)/i',
+            static function ($matches) {
+                $alt = esc_attr($matches[1] ?? '');
+                $href = esc_url($matches[2] ?? '');
+                return '<a href="' . $href . '"><img src="' . $href
+                    . '" alt="' . $alt . '" title="' . $alt . '"></a>';
+            },
+            $content
+        );
     }
     return $content;
 }
@@ -2504,6 +2537,7 @@ function register_shortcodes() {
 
         $cache_key = 'ghcard_repo_' . md5(strtolower($path));
         $cache_store_key = 'ghcard_repo_store_' . md5(strtolower($path));
+        $cache_ttl = 12 * HOUR_IN_SECONDS;
         $repo_data = get_transient($cache_key);
         $data_state = $repo_data === false ? 'missing' : 'fresh';
 
@@ -2763,7 +2797,7 @@ function register_shortcodes() {
             $direction,
             esc_url($avatar),
             $speaker_alt,
-            $content
+            wp_kses_post(do_shortcode((string) $content))
         );
     }
 
@@ -2795,11 +2829,11 @@ function register_shortcodes() {
         <a href="javascript:void(0)" class="collapseButton">
             <div class="collapse shortcodestyle">
                 <i class="fa-solid fa-angle-down"></i>
-                <span class="xTitle"><?= $atts['title'] ?></span>
+                <span class="xTitle"><?= esc_html($atts['title']) ?></span>
                 <span class="ecbutton"><?php _e('Expand / Collapse', 'sakurairo'); ?></span>
             </div>
         </a>
-        <div class="xContent" style="display: none;"><?= do_shortcode($content) ?></div>
+        <div class="xContent" style="display: none;"><?= wp_kses_post(do_shortcode($content)) ?></div>
         <?php
         return ob_get_clean();
     }
@@ -2879,17 +2913,21 @@ function register_shortcodes() {
             $url = 'https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v0002/?key=' . $key . '&steamids=' . $steamid;
             $response = get_transient('steam_stat_'.$steamid);
             if (!$response) {
-                $response = wp_remote_get($url);
+                $response = wp_safe_remote_get($url, array('timeout' => 10, 'limit_response_size' => 512 * 1024));
                 set_transient('steam_stat_'.$steamid, $response, 180);
             }
             
             // 添加错误检查，防止WP_Error被当作数组使用
             if (is_wp_error($response)) {
-                $output .= '<div class="steam-error">API错误: ' . $response->get_error_message() . '</div>';
+                $output .= '<div class="steam-error">API错误: ' . esc_html($response->get_error_message()) . '</div>';
                 continue;
             }
             
-            $data = json_decode($response["body"], true);
+            $data = json_decode(wp_remote_retrieve_body($response), true);
+            if (!is_array($data)) {
+                $output .= '<div class="steam-error">API返回的数据无效</div>';
+                continue;
+            }
             $player = $data['response']['players'][0] ?? [];
             
             // 多语言支持
@@ -3394,7 +3432,7 @@ add_filter('file_is_displayable_image', 'mimvp_file_is_displayable_image', 10, 2
 
 //code end
 
-if (!iro_opt('login_language_opt') == '1') {
+if (iro_opt('login_language_opt') !== '1') {
     add_filter('login_display_language_dropdown', '__return_false');
 }
 
@@ -3736,10 +3774,19 @@ function get_archive_info($get_page = false) {
     return $years;
 }
 
-//更新文章后更新缓存
-add_action('save_post', function(){
-    get_archive_info();
-});
+// 更新归档和站点统计缓存。不要在保存钩子中同步扫描整站，尤其要跳过
+// autosave/revision，避免一次编辑触发昂贵的 N+1 查询。
+add_action('save_post', function($post_id){
+    if (wp_is_post_revision($post_id) || wp_is_post_autosave($post_id)) {
+        return;
+    }
+    if (!in_array(get_post_type($post_id), array('post', 'shuoshuo', 'page'), true)) {
+        return;
+    }
+    delete_transient('time_archive');
+    delete_transient('sakurairo_site_stats');
+    delete_transient('sakurairo_search_posts_v1');
+}, 10, 1);
 
 /*
  * 友情链接提交功能
@@ -4026,7 +4073,7 @@ function sakurairo_check_pending_links_limit() {
  */
 function sakurairo_check_approved_links_status() {
     // 获取上次检查的批次
-    $last_batch = get_option('sakurairo_link_check_last_batch', 0);
+    $last_batch = (int) get_option('sakurairo_link_check_last_batch', -1);
     $batch_size = 5; // 每次检查5个链接
     
     // 获取所有可见的友情链接（已审核通过的）
@@ -4089,7 +4136,6 @@ function sakurairo_check_single_link_status($link) {
         'timeout' => 10, // 10秒超时
         'redirection' => 5, // 最多允许5次重定向
         'user-agent' => 'WordPress/' . get_bloginfo('version') . '; ' . get_bloginfo('url'),
-        'sslverify' => false, // 不验证SSL证书，提高兼容性
     );
     
     $response = wp_safe_remote_head($link_url, $args);
@@ -4115,6 +4161,8 @@ function sakurairo_check_single_link_status($link) {
     if ($is_success) {
         // 链接正常
         update_post_meta($link_id, '_link_check_status', 'success');
+        delete_post_meta($link_id, '_link_status_code');
+        delete_post_meta($link_id, '_link_error_message');
         update_post_meta($link_id, '_link_failure_count', 0); // 重置失败计数
     } else {
         // 链接异常
@@ -4181,6 +4229,16 @@ function sakurairo_send_link_failure_notification($link) {
 /**
  * 注册每周一次的友情链接检查计划任务
  */
+add_filter('cron_schedules', function ($schedules) {
+    if (!isset($schedules['weekly'])) {
+        $schedules['weekly'] = array(
+            'interval' => WEEK_IN_SECONDS,
+            'display' => __('Once Weekly', 'sakurairo'),
+        );
+    }
+    return $schedules;
+});
+
 function sakurairo_register_link_check_cron() {
     if (!wp_next_scheduled('sakurairo_weekly_link_check')) {
         wp_schedule_event(time(), 'weekly', 'sakurairo_weekly_link_check');
@@ -4232,9 +4290,7 @@ add_action('wp_loaded', 'sakurairo_record_admin_login');
 
 // 添加钩子，在发布/更新文章或者评论时刷新缓存
 function sakurairo_refresh_stats_on_action() {
-    if (current_user_can('edit_post')) {
-        delete_transient('sakurairo_site_stats');
-    }
+    delete_transient('sakurairo_site_stats');
 }
 add_action('wp_insert_post', 'sakurairo_refresh_stats_on_action');
 add_action('edit_post', 'sakurairo_refresh_stats_on_action');
@@ -4314,7 +4370,7 @@ function get_site_stats() {
 
     $total_authors = count($authors ?? []);
     // 第一篇文章的发布日期
-    $first_post_date = date('Y-m-d H:i:s', $first_post_date);
+    $first_post_date = $first_post_date ? wp_date('Y-m-d H:i:s', $first_post_date) : '';
     
     // 友情链接数量
     $link_count = count(get_bookmarks(['hide_invisible' => true]));
@@ -4336,7 +4392,7 @@ function get_site_stats() {
         $blog_days = $interval->days;
     }
 
-    function get_latest_admin_online_time() {
+    $get_latest_admin_online_time = static function () {
         $admins = get_users(['role' => 'administrator']);
         $latest_time = 0;
         $latest_admin = null;
@@ -4356,9 +4412,9 @@ function get_site_stats() {
         }
     
         return $latest_admin;
-    }
+    };
     
-    $latest_admin_info = get_latest_admin_online_time();
+    $latest_admin_info = $get_latest_admin_online_time();
     
     if (!empty($latest_admin_info)) {
         $admin_last_online = $latest_admin_info['time'];
@@ -4439,7 +4495,7 @@ function iro_output_ip_location_columns($column_name, $comment_id)
 {
     switch ($column_name) {
         case "iro_ip_location":
-            echo \Sakura\API\IpLocationParse::getIpLocationByCommentId($comment_id);
+            echo esc_html(\Sakura\API\IpLocationParse::getIpLocationByCommentId($comment_id));
             break;
     }
 }
@@ -4460,7 +4516,7 @@ function iterator_to_string(Iterator $iterator): string
 /*GET参数操作*/
 function iro_action_operator()
 {
-    if (!isset($_GET['iro_act']) || empty($_GET['iro_act'])) {
+    if (!isset($_GET['iro_act']) || !is_scalar($_GET['iro_act']) || empty($_GET['iro_act'])) {
         return;
     }
 
@@ -4471,10 +4527,13 @@ function iro_action_operator()
 
     $direct_info = sanitize_key($_GET['iro_act']);
 
-    if (in_array($direct_info, array('gallery_init', 'gallery_webp'), true)) {
-        // 这些操作会写入、转换图库文件，必须阻止跨站请求伪造。
-        check_admin_referer('iro_gallery_action');
+    $allowed_actions = array('bangumi', 'mal', 'steam_library', 'playlist', 'gallery_init', 'gallery_webp');
+    if (!in_array($direct_info, $allowed_actions, true)) {
+        return;
     }
+    // Every GET action can perform an external request or write files. Require
+    // a WordPress admin nonce before dispatching any of them.
+    check_admin_referer('iro_action_operator');
 
     switch($direct_info){
         case 'bangumi' :
@@ -4499,8 +4558,28 @@ function iro_action_operator()
             break;
         
         case 'steam_library' :
-            $direct_url = 'https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=' . iro_opt('steam_key') .'&steamid=' . iro_opt('steam_id') .'&include_appinfo=1&include_played_free_games=1&include_free_games=1';
-            header("Location: $direct_url", true, 302);
+            // Keep the Steam API key on the server. Redirecting to this URL
+            // exposed it in browser history, referrer headers and proxy logs.
+            $steam_url = add_query_arg(array(
+                'key' => (string) iro_opt('steam_key'),
+                'steamid' => (string) iro_opt('steam_id'),
+                'include_appinfo' => 1,
+                'include_played_free_games' => 1,
+                'include_free_games' => 1,
+            ), 'https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/');
+            $steam_response = wp_safe_remote_get($steam_url, array(
+                'timeout' => 15,
+                'limit_response_size' => 2 * MB_IN_BYTES,
+            ));
+            if (is_wp_error($steam_response)) {
+                wp_die(esc_html($steam_response->get_error_message()), '', array('response' => 502));
+            }
+            $steam_body = wp_remote_retrieve_body($steam_response);
+            $steam_data = json_decode($steam_body, true);
+            if (!is_array($steam_data)) {
+                wp_die(esc_html__('Steam returned an invalid response.', 'sakurairo'), '', array('response' => 502));
+            }
+            wp_send_json($steam_data);
             break;
 
         case 'playlist' :

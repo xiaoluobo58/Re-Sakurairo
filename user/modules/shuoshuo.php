@@ -234,7 +234,7 @@ function shuoshuo_manage_page() {
         }
     }
 
-    $paged = isset($_GET['paged']) ? max(1, intval($_GET['paged'])) : 1;
+    $paged = isset($_GET['paged']) ? min(100, max(1, absint($_GET['paged']))) : 1;
     $per_page = 20;
     $query = new WP_Query(array(
         'post_type'      => 'shuoshuo',
@@ -421,7 +421,18 @@ function shuoshuo_manage_page() {
 // ========== 前台：归档加载更多 ==========
 
 function shuoshuo_load_more() {
-    $paged = isset($_POST['paged']) ? max(1, intval($_POST['paged'])) : 1;
+    if (function_exists('sakura_external_api_rate_limit') && !sakura_external_api_rate_limit('shuoshuo_load_more', 120, 60)) {
+        wp_send_json_error(array('message' => __('Too many requests. Please try again later.', 'sakurairo')), 429);
+    }
+    $requested_page = isset($_POST['paged']) && is_scalar($_POST['paged'])
+        ? intval($_POST['paged'])
+        : 1;
+    // Avoid unbounded SQL OFFSET values on this public endpoint. The archive
+    // UI never needs to scan beyond this defensive upper bound.
+    if ($requested_page > 100) {
+        wp_send_json_error(array('message' => __('Requested page is out of range.', 'sakurairo')), 400);
+    }
+    $paged = max(1, $requested_page);
     $current_month = isset($_POST['current_month']) ? sanitize_text_field(wp_unslash($_POST['current_month'])) : '';
 
     $query = new WP_Query(array(
@@ -429,6 +440,7 @@ function shuoshuo_load_more() {
         'post_status'    => 'publish',
         'posts_per_page' => 10,
         'paged'          => $paged,
+        'no_found_rows'  => true,
         'orderby'        => array('date' => 'DESC', 'ID' => 'DESC'),
     ));
     $html = '';

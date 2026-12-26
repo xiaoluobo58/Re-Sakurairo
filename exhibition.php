@@ -9,7 +9,6 @@ $components = is_array($components) ? $components : [];
 // 如果组件为空且没有展示内容，则提前退出
 if (empty($components) && empty($exhibition)) {
     // 没有任何内容要显示，可以直接返回空白
-    echo '</div>'; // 关闭可能存在的父容器
     return;
 }
 

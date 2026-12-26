@@ -24,7 +24,14 @@ class Steam
     {
         $id = $this->id;
         $key = $this->key;
-        $url = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=$key&steamid=$id&include_appinfo=1&include_played_free_games=1&include_free_games=1";
+        $url = add_query_arg(array(
+            'key' => $key,
+            'steamid' => $id,
+            'include_appinfo' => 1,
+            'include_played_free_games' => 1,
+            'include_free_games' => 1,
+        ), 'https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/');
+        $request_args = array('timeout' => 15, 'limit_response_size' => 2 * MB_IN_BYTES);
 
         $steam_cache = iro_opt('steam_cache', true);
 
@@ -34,7 +41,7 @@ class Steam
             if (!empty($cached_content)){
                 $response = json_decode($cached_content,true);
             } else {
-                $response = wp_remote_get($url);
+                $response = wp_safe_remote_get($url, $request_args);
                 // 检查是否发生错误
                 if (is_wp_error($response)) {
                     return ['response' => ['games' => []]]; // 返回空游戏列表
@@ -43,7 +50,7 @@ class Steam
                 $response = json_decode(wp_remote_retrieve_body($response), true);
             }
         } else {
-            $response = wp_remote_get($url);
+            $response = wp_safe_remote_get($url, $request_args);
 
             // 检查是否发生错误
             if (is_wp_error($response)) {
@@ -95,7 +102,10 @@ class Steam
 
         //分页
         if ($page < $totalPages) {
-            $nextPageUrl = rest_url('sakura/v1/steam') . '?page=' . ($page + 1);
+            $nextPageUrl = add_query_arg(array(
+                'page' => $page + 1,
+                '_wpnonce' => wp_create_nonce('wp_rest'),
+            ), rest_url('sakura/v1/steam'));
             $html .= '<div id="template-pagination">' . '<a class="pagination-next" data-href="' . esc_url($nextPageUrl) . '"><i class="fa-solid fa-guitar"></i> ' . __('Load more', 'sakurairo') . '</a>' . '</div>';
         }
 
@@ -130,6 +140,8 @@ class Steam
             case 'steamcloudflare':
                 return 'https://shared.cloudflare.steamstatic.com';
         }
+        // A missing or outdated setting should still produce a usable image URL.
+        return 'https://shared.cloudflare.steamstatic.com';
     }
 
     private function get_steam_store($appid)
@@ -142,6 +154,7 @@ class Steam
             case 'steamdb':
                 return 'https://steamdb.info/app/' . $appid;
         }
+        return 'https://store.steampowered.com/app/' . absint($appid);
     }
 
     private function format_playtime($minutes)

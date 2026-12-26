@@ -9,7 +9,7 @@
  * @package Sakura
  */
 
-$reception_background = iro_opt('reception_background');
+$reception_background = (array) iro_opt('reception_background', array());
 ?>
   </div><!-- #content -->
   <?php if (!is_page_template('user/page-shuoshuo.php')) { comments_template('', true); } ?>
@@ -129,7 +129,7 @@ $reception_background = iro_opt('reception_background');
         ];
         
         foreach ($bgIcons as $bgIcon) {
-          if ($reception_background[$bgIcon[0]] == '1') {
+          if (!empty($reception_background[$bgIcon[0]]) && $reception_background[$bgIcon[0]] == '1') {
             echo '<li id="' . esc_attr($bgIcon[2]) . '">';
             echo '<i class="' . esc_attr($bgIcon[1]) . '"></i>';
             echo '</li>';

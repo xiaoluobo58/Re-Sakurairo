@@ -34,7 +34,7 @@ class Aplayer
         switch ($type) {
             case 'song':
                 $data = $api->format(true)->song($id);
-                $data = json_decode($data, true)["url"];
+                $data = $this->decode_url($data);
                 $data = $this->song_url($data);
                 break;
             // case 'album':
@@ -51,7 +51,7 @@ class Aplayer
                 break;
             case 'pic':
                 $data = $api->format(true)->pic($id);
-                $data = json_decode($data, true)["url"];
+                $data = $this->decode_url($data);
                 break;
             // case 'search':
             //     $data = $api->format(true)->search($id);
@@ -59,11 +59,20 @@ class Aplayer
             //     break;
             default:
                 $data = $api->format(true)->url($id);
-                $data = json_decode($data, true)["url"];
+                $data = $this->decode_url($data);
                 $data = $this->song_url($data);
                 break;
         }
         return $data;
+    }
+
+    /** Return a provider URL only when the upstream response is valid JSON. */
+    private function decode_url($data)
+    {
+        $decoded = json_decode((string) $data, true);
+        return is_array($decoded) && isset($decoded['url']) && is_string($decoded['url'])
+            ? $decoded['url']
+            : '';
     }
 
     private function format_playlist($data)
@@ -71,11 +80,17 @@ class Aplayer
         $server = $this->server;
         $_api_url = $this->api_url;
         $api_url = $_api_url . (preg_match('/index.php\?/i', $_api_url) ? '&' : '?');
-        $data = json_decode($data);
+        $data = json_decode((string) $data);
+        if (!is_array($data) && !is_object($data)) {
+            return array();
+        }
         $playlist = array();
         // 登录态下 REST 会校验 X-WP-Nonce / _wpnonce(wp_rest)，否则直接 403
         $wp_rest_nonce = wp_create_nonce('wp_rest');
         foreach ((array) $data as $value) {
+            if (!is_object($value)) {
+                continue;
+            }
             $name = $value->name;
             $artists = implode(" / ", (array) $value->artist);
             $mp3_url = $api_url . "server=$server&type=url&id=" . $value->url_id
@@ -120,8 +135,12 @@ class Aplayer
     private function format_lyric($data)
     {
         $server = $this->server;
-        $data = json_decode($data, true);
-        $data = $this->lrctran($data['lyric'], $data['tlyric']);
+        $decoded = json_decode((string) $data, true);
+        $lyric = is_array($decoded) && isset($decoded['lyric']) && is_string($decoded['lyric'])
+            ? $decoded['lyric'] : '';
+        $tlyric = is_array($decoded) && isset($decoded['tlyric']) && is_string($decoded['tlyric'])
+            ? $decoded['tlyric'] : '';
+        $data = $this->lrctran($lyric, $tlyric);
         if (empty($data)) {
             $data = "[00:00.000]此歌曲暂无歌词，请您欣赏";
         }

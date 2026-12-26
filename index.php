@@ -10,7 +10,11 @@ foreach ($component_order as $component) {
         // 静态页面
         case 'static_page':
             $static_page_id = iro_opt("static_page_id");
-            if ($static_page_id && ($static_page = get_post($static_page_id))) :
+            if ($static_page_id
+                && ($static_page = get_post($static_page_id))
+                && $static_page->post_status === 'publish'
+                && is_post_publicly_viewable($static_page)
+                && !post_password_required($static_page)) :
                 ?>
                 <section class="custom-static-section">
                     <h1 class="main-title static-page-title">

@@ -24,8 +24,7 @@ class BangumiAPI
         }
 
         $this->userID = $userID;
-        $this->collectionApi = $this->apiUrl . '/v0/users/' . $this->userID . '/collections';
-        $this->cache_content = get_transient('bangumi_cache');
+        $this->collectionApi = $this->apiUrl . '/v0/users/' . rawurlencode((string) $this->userID) . '/collections';
     }
 
     public function getCollections()
@@ -61,7 +60,9 @@ class BangumiAPI
     private function fetchCollections()
     {
         $bangumi_cache = iro_opt('bangumi_cache', true);
-        $cache_key = 'bangumi_cache';
+        // Collections are user-specific. The old shared key let one public
+        // request serve another user's watch list.
+        $cache_key = 'bangumi_cache_' . md5((string) $this->userID);
         $collDataArr = [];
 
         $legacyCache = null;
@@ -241,7 +242,11 @@ class BangumiList
 
             // 分页
             if ($page < $totalPages) {
-                $nextPageUrl = rest_url('sakura/v1/bangumi') . '?userID=' . urlencode($userID) . '&page=' . ($page + 1);
+                $nextPageUrl = add_query_arg(array(
+                    'userID' => $userID,
+                    'page' => $page + 1,
+                    '_wpnonce' => wp_create_nonce('wp_rest'),
+                ), rest_url('sakura/v1/bangumi'));
                 $html .= '<div id="template-pagination">' . self::anchor_pagination_next($nextPageUrl) . '</div>';
             }
 

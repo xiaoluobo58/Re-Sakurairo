@@ -23,7 +23,7 @@ get_header();
             <?php else : ?>
                 <?php
                 $feed_page_id = get_the_ID();
-                $feed_page = isset($_GET['shuoshuo_page']) ? max(1, absint($_GET['shuoshuo_page'])) : 1;
+                $feed_page = isset($_GET['shuoshuo_page']) ? min(100, max(1, absint($_GET['shuoshuo_page']))) : 1;
                 $show_shuoshuo_title = iro_opt('shuoshuo_show_title', true);
                 $feed = new WP_Query(array(
                     'post_type'           => 'shuoshuo',

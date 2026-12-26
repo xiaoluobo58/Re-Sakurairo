@@ -15,12 +15,13 @@
             }
             $returns = array_map(function ($author) {
                 $author_post_url=get_author_posts_url($author->ID);
+                $author_name = (string) $author->display_name;
                 return '<span class="meta-author">' .
-                    '<a href="' . $author_post_url . '">' .
-                    get_avatar($author,16,'',$author->display_name,array("class"=>"avatar")).
+                    '<a href="' . esc_url($author_post_url) . '">' .
+                    get_avatar($author,16,'',$author_name,array("class"=>"avatar")).
                     '</a>' .
-                    '<a rel="author" title="' . $author->display_name . '" href="' . $author_post_url . '">'
-                    . $author->display_name .
+                    '<a rel="author" title="' . esc_attr($author_name) . '" href="' . esc_url($author_post_url) . '">'
+                    . esc_html($author_name) .
                     '</a>' .
                     '</span>';
             }, $authors);

@@ -26,6 +26,34 @@ class Images
     }
 
     /**
+     * Decode an upload response without assuming the remote service returned
+     * a successful HTTP response or valid JSON.
+     */
+    private function decodeResponse($response) {
+        if (is_wp_error($response)) {
+            error_log('Images upload failed: ' . $response->get_error_message());
+            return null;
+        }
+        $body = wp_remote_retrieve_body($response);
+        $reply = json_decode((string) $body);
+        if (!is_object($reply)) {
+            error_log('Images JSON decode failed: ' . json_last_error_msg());
+            return null;
+        }
+        return $reply;
+    }
+
+    private function errorResponse($message = 'Image upload failed', $status = 502) {
+        return array(
+            'status' => absint($status) ?: 502,
+            'success' => false,
+            'message' => is_scalar($message) ? (string) $message : 'Image upload failed',
+            'link' => $this->getDefaultErrorImage(),
+            'proxy' => iro_opt('comment_image_proxy') . $this->getDefaultErrorImage(),
+        );
+    }
+
+    /**
      * LSky Pro upload interface
      */
     public function LSKY_API($image) {
@@ -49,22 +77,21 @@ class Images
             return false;
         }
 
-        $reply = json_decode($response['body']);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            error_log("Images JSON decode failed: " . json_last_error_msg());
-            return false;
+        $reply = $this->decodeResponse($response);
+        if (!$reply) {
+            return $this->errorResponse();
         }
 
-        if ($reply->status == true) {
+        if (!empty($reply->status) && isset($reply->data->links->url)) {
             $status = 200;
             $success = true;
             $message = 'success';
-            $link = $reply->data->links->url;
+            $link = (string) $reply->data->links->url;
             $proxy = iro_opt('comment_image_proxy') . $link;
         } else {
             $status = 400;
             $success = false;
-            $message = $reply->message;
+            $message = isset($reply->message) && is_scalar($reply->message) ? (string) $reply->message : 'Image upload failed';
             $link = $this->getDefaultErrorImage();
             $proxy = iro_opt('comment_image_proxy') . $link;
         }
@@ -91,18 +118,22 @@ class Images
         );
 
         $response = wp_remote_post($upload_url, $args);
-        $reply = json_decode($response['body']);
+        $reply = $this->decodeResponse($response);
+        if (!$reply) {
+            return $this->errorResponse();
+        }
 
-        if ($reply->status_txt == 'OK' && $reply->status_code == 200) {
+        if (isset($reply->status_txt, $reply->status_code, $reply->image->image->url)
+            && $reply->status_txt == 'OK' && (int) $reply->status_code == 200) {
             $status = 200;
             $success = true;
             $message = 'success';
-            $link = $reply->image->image->url;
+            $link = (string) $reply->image->image->url;
             $proxy = iro_opt('comment_image_proxy') . $link;
         } else {
-            $status = $reply->status_code;
+            $status = isset($reply->status_code) ? absint($reply->status_code) : 400;
             $success = false;
-            $message = $reply->error->message;
+            $message = isset($reply->error->message) && is_scalar($reply->error->message) ? (string) $reply->error->message : 'Image upload failed';
             $link = $this->getDefaultErrorImage();
             $proxy = iro_opt('comment_image_proxy') . $link;
         }
@@ -131,18 +162,21 @@ class Images
         );
 
         $response = wp_remote_post($upload_url, $args);
-        $reply = json_decode($response['body']);
+        $reply = $this->decodeResponse($response);
+        if (!$reply) {
+            return $this->errorResponse();
+        }
 
-        if ($reply->success && $reply->status == 200) {
+        if (!empty($reply->success) && isset($reply->status, $reply->data->link) && (int) $reply->status == 200) {
             $status = 200;
             $success = true;
             $message = 'success';
-            $link = $reply->data->link;
+            $link = (string) $reply->data->link;
             $proxy = iro_opt('comment_image_proxy') . $link;
         } else {
-            $status = $reply->status;
+            $status = isset($reply->status) ? absint($reply->status) : 400;
             $success = false;
-            $message = $reply->data->error;
+            $message = isset($reply->data->error) && is_scalar($reply->data->error) ? (string) $reply->data->error : 'Image upload failed';
             $link = $this->getDefaultErrorImage();
             $proxy = iro_opt('comment_image_proxy') . $link;
         }
@@ -173,15 +207,18 @@ class Images
         );
 
         $response = wp_remote_post($upload_url, $args);
-        $reply = json_decode($response['body']);
+        $reply = $this->decodeResponse($response);
+        if (!$reply) {
+            return $this->errorResponse();
+        }
 
-        if ($reply->success && $reply->code == 'success') {
+        if (!empty($reply->success) && isset($reply->code, $reply->data->url) && $reply->code == 'success') {
             $status = 200;
             $success = true;
             $message = $reply->message;
-            $link = $reply->data->url;
+            $link = (string) $reply->data->url;
             $proxy = iro_opt('comment_image_proxy') . $link;
-        } else if (preg_match("/Image upload repeated limit/i", $reply->message, $matches)) {
+        } else if (isset($reply->message) && is_string($reply->message) && preg_match("/Image upload repeated limit/i", $reply->message, $matches)) {
             $status = 200; // sm.ms 接口不规范，建议检测到重复的情况下返回标准化的 code，并单独把 url 放进一个字段
             $success = true;
             $message = $reply->message;
@@ -190,7 +227,7 @@ class Images
         } else {
             $status = 400;
             $success = false;
-            $message = $reply->message;
+            $message = isset($reply->message) && is_scalar($reply->message) ? (string) $reply->message : 'Image upload failed';
             $link = $this->getDefaultErrorImage();
             $proxy = iro_opt('comment_image_proxy') . $link;
         }

@@ -19,9 +19,10 @@ add_action('template_redirect', function () {
     if (!current_user_can('manage_options')) {
         return;
     }
+    check_admin_referer('sakurairo_flush_archive');
     delete_transient('time_archive');
     delete_transient('sakurairo_site_stats');
-    wp_safe_redirect(remove_query_arg('flush_archive'));
+    wp_safe_redirect(remove_query_arg(array('flush_archive', '_wpnonce')));
     exit;
 }, 5);
 
@@ -29,7 +30,7 @@ add_action('personal_archive_page_footer', function () {
     if (!current_user_can('manage_options')) {
         return;
     }
-    $url = esc_url(add_query_arg('flush_archive', '1'));
+    $url = wp_nonce_url(add_query_arg('flush_archive', '1'), 'sakurairo_flush_archive');
     ?>
     <div style="text-align:center;padding:24px 0 8px;">
         <a href="<?php echo $url; ?>"

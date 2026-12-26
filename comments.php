@@ -170,6 +170,15 @@ function get_smilies_panel() {
             }
             add_filter('comment_form_defaults', 'custom_comment_logged_in_as');
 
+            // Populate anonymous form fields from WordPress' remembered
+            // commenter values. These variables were previously undefined on
+            // a fresh visitor's first page load.
+            $commenter = wp_get_current_commenter();
+            $comment_author = isset($commenter['comment_author']) ? $commenter['comment_author'] : '';
+            $comment_author_email = isset($commenter['comment_author_email']) ? $commenter['comment_author_email'] : '';
+            $comment_author_url = isset($commenter['comment_author_url']) ? $commenter['comment_author_url'] : '';
+            $req = (bool) get_option('require_name_email');
+
             // WP comment_form() 会对 submit_button 跑 sprintf（4 个占位符）。
             // 自定义 HTML 里若含 %（URL 编码、CSS、按钮文案等）会被当成格式符，
             // PHP 8+ 会 ArgumentCountError / ValueError，表现为评论区白屏、预加载卡住。

@@ -148,8 +148,11 @@ add_action('rest_api_init', function () {
     register_rest_route('sakura/v1', '/archive_info', array(
         'methods' => 'GET',
         'callback' => function (){
+            if (!sakura_external_api_rate_limit('archive_info', 30, 60)) {
+                return sakura_external_api_rate_limited_response();
+            }
             $time_archive = get_transient('time_archive');
-            if (!$time_archive) {
+            if ($time_archive === false) {
                 $time_archive = get_archive_info();
                 set_transient('time_archive',$time_archive,30);
             }
@@ -462,8 +465,10 @@ function bgm_bangumi(WP_REST_Request $request)
     if (!sakura_external_api_rate_limit('bangumi')) {
         return sakura_external_api_rate_limited_response();
     }
-    $userID = sanitize_text_field($request->get_param('userID'));
-    $page = min(100, max(1, intval($request->get_param('page')) ?: 1));
+    $raw_user_id = $request->get_param('userID');
+    $userID = is_scalar($raw_user_id) ? sanitize_text_field((string) $raw_user_id) : '';
+    $raw_page = $request->get_param('page');
+    $page = min(100, max(1, is_scalar($raw_page) ? absint($raw_page) : 1));
     $bgmList = new \Sakura\API\BangumiList();
     return $bgmList->get_bgm_items($userID, $page);
 }
@@ -481,7 +486,8 @@ function bgm_bilibili(WP_REST_Request $request)
     if (!sakura_external_api_rate_limit('bangumi_bilibili')) {
         return sakura_external_api_rate_limited_response();
     }
-    $page = min(100, max(1, intval($request->get_param('page')) ?: 2));
+    $raw_page = $request->get_param('page');
+    $page = min(100, max(1, is_scalar($raw_page) ? absint($raw_page) : 1));
     $bgm = new \Sakura\API\Bilibili();
     $html = preg_replace("/\s+|\n+|\r/", ' ', $bgm->get_bgm_items($page));
     return new WP_REST_Response($html, 200);
@@ -500,7 +506,8 @@ function bfv_bilibili(WP_REST_Request $request)
     if (!sakura_external_api_rate_limit('movies_bilibili')) {
         return sakura_external_api_rate_limited_response();
     }
-    $page = min(100, max(1, intval($request->get_param('page')) ?: 2));
+    $raw_page = $request->get_param('page');
+    $page = min(100, max(1, is_scalar($raw_page) ? absint($raw_page) : 1));
     $bgm = new \Sakura\API\Bilibili();
     $html = preg_replace("/\s+|\n+|\r/", ' ', $bgm->get_bfv_items($page));
     return new WP_REST_Response($html, 200);
@@ -519,7 +526,8 @@ function steam_library(WP_REST_Request $request)
     if (!sakura_external_api_rate_limit('steam')) {
         return sakura_external_api_rate_limited_response();
     }
-    $page = min(100, max(1, intval($request->get_param('page')) ?: 1));
+    $raw_page = $request->get_param('page');
+    $page = min(100, max(1, is_scalar($raw_page) ? absint($raw_page) : 1));
     $SteamList = new \Sakura\API\Steam();
     return $SteamList->get_steam_items($page);
 }
@@ -568,6 +576,8 @@ function favlist_bilibili(WP_REST_Request $request)
         // 从缓存获取数据
         $folder_data = BilibiliFavListCron::get_cache($cache_key);
 
+        $from_cache = $folder_data !== false;
+
         // 如果缓存不存在，则从API获取
         if ($folder_data === false) {
             // Avoid a cache stampede when many public clients request the same
@@ -600,7 +610,7 @@ function favlist_bilibili(WP_REST_Request $request)
             'message' => 'success',
             'data' => $folder_data,
             'cache_info' => array(
-                'from_cache' => ($folder_data !== false),
+                'from_cache' => $from_cache,
                 'expires_in' => BilibiliFavListCron::get_cache_expiry($cache_key)
             )
         );
@@ -686,10 +696,14 @@ function favlist_bilibili_folders(WP_REST_Request $request)
 
 function meting_aplayer(WP_REST_Request $request)
 {
-    $type = sanitize_text_field($request->get_param('type'));
-    $id = sanitize_text_field($request->get_param('id'));
-    $wpnonce = sanitize_text_field($request->get_param('_wpnonce')) ?: null;
-    $meting_nonce = sanitize_text_field($request->get_param('meting_nonce')) ?: null;
+    $raw_type = $request->get_param('type');
+    $raw_id = $request->get_param('id');
+    $raw_wpnonce = $request->get_param('_wpnonce');
+    $raw_meting_nonce = $request->get_param('meting_nonce');
+    $type = is_scalar($raw_type) ? sanitize_text_field((string) $raw_type) : '';
+    $id = is_scalar($raw_id) ? sanitize_text_field((string) $raw_id) : '';
+    $wpnonce = is_scalar($raw_wpnonce) ? sanitize_text_field((string) $raw_wpnonce) : null;
+    $meting_nonce = is_scalar($raw_meting_nonce) ? sanitize_text_field((string) $raw_meting_nonce) : null;
 
     if (!in_array($type, array('song', 'playlist', 'lyric', 'pic', 'url'), true)) {
         return new WP_REST_Response(array(
@@ -725,17 +739,19 @@ function meting_aplayer(WP_REST_Request $request)
         if (!sakura_external_api_rate_limit('meting_aplayer', 120, 60)) {
             return sakura_external_api_rate_limited_response();
         }
-        // `playlist` uses the site-configured playlist ID inside Aplayer, so
-        // do not let arbitrary request IDs bypass the shared cache.
-        $cache_id = $type === 'playlist' ? 'configured' : $id;
-        $cache_key = 'sakura_meting_' . md5($type . '|' . $cache_id);
-        $data = get_transient($cache_key);
-        if ($data === false) {
+        // Aplayer embeds WordPress nonces in playlist item URLs. Those nonces
+        // are user/session-specific, so caching a formatted playlist would
+        // hand one user's URLs to another user. Cache only provider responses
+        // whose output contains no local nonces.
+        $cacheable = $type !== 'playlist';
+        $cache_key = 'sakura_meting_' . md5($type . '|' . $id);
+        $data = $cacheable ? get_transient($cache_key) : false;
+        if (!$cacheable || $data === false) {
             $Meting_API = new \Sakura\API\Aplayer();
             $data = $Meting_API->get_data($type, $id);
-            // Keep the proxy from repeatedly calling the upstream music API.
-            // The generated playlist URLs remain valid for the nonce lifetime.
-            set_transient($cache_key, $data, 5 * MINUTE_IN_SECONDS);
+            if ($cacheable) {
+                set_transient($cache_key, $data, 5 * MINUTE_IN_SECONDS);
+            }
         }
         if ($type === 'playlist') {
             $response = new WP_REST_Response($data, 200);

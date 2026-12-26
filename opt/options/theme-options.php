@@ -3357,7 +3357,7 @@ add_filter('csf_iro_options_sections', function ($sections) {
         'id'         => 'smilies_dir',
         'type'       => 'text',
         'title' => __('Path To Custom Expression','sakurairo_csf'),
-        'desc' => sprintf('<a href="%s">%s</a> | %s', esc_url(admin_url('admin.php?update_custom_smilies=true')), esc_html__('Update emoticon list', 'sakurairo_csf'), $project_docs_link),
+        'desc' => sprintf('<a href="%s">%s</a> | %s', esc_url(wp_nonce_url(admin_url('admin.php?update_custom_smilies=true'), 'update_custom_smilies')), esc_html__('Update emoticon list', 'sakurairo_csf'), $project_docs_link),
         'dependency' => array( 'smilies_list', 'any', 'custom', '', 'true' ),
       ),
 

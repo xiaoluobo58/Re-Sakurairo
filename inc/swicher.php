@@ -40,7 +40,21 @@ function font_end_js_control()
     }
     $lightbox = iro_opt('lightbox');
     $annotations = get_post_meta(get_the_ID(), 'iro_chatgpt_annotations', true);
-    $reception_background = iro_opt('reception_background');
+    $reception_background = (array) iro_opt('reception_background', []);
+    $default_yiyan_api = ["https://v1.hitokoto.cn/", "https://api.nmxc.ltd/yiyan/"];
+    $configured_yiyan_api = iro_opt('yiyan_api', '');
+    $yiyan_api = is_array($configured_yiyan_api)
+        ? $configured_yiyan_api
+        : json_decode((string) $configured_yiyan_api, true);
+    if (!is_array($yiyan_api)) {
+        $yiyan_api = $default_yiyan_api;
+    }
+    $yiyan_api = array_values(array_filter(array_map(function ($url) {
+        return esc_url_raw((string) $url);
+    }, $yiyan_api)));
+    if (empty($yiyan_api)) {
+        $yiyan_api = $default_yiyan_api;
+    }
     $iro_opt = [
         // Poi
         'pjax' => check(iro_opt('poi_pjax')),
@@ -93,7 +107,7 @@ function font_end_js_control()
         'img_upload_max_size' => iro_opt('img_upload_max_size',5),
         'cache_cover' => check(iro_opt('cache_cover')),
         'site_bg_as_cover' => check(iro_opt('site_bg_as_cover')),
-        'yiyan_api' => empty(iro_opt('yiyan_api')) ? ["https://v1.hitokoto.cn/", "https://api.nmxc.ltd/yiyan/"] : json_decode(iro_opt('yiyan_api')),
+        'yiyan_api' => $yiyan_api,
         'skin_bg0' => $reception_background['img1'] ?? '',
         'skin_bg1' => $reception_background['img2'] ?? '',
         'skin_bg2' => $reception_background['img3'] ?? '',

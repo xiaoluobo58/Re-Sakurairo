@@ -45,7 +45,13 @@ function sakurairo_cache_page() {
     <p><?php echo __('If the content is empty or incorrect, the server will try to automatically pull it','sakurairo') ?></p>
     <p><?php echo __('The link target will be automatically updated after the relevant settings are saved','sakurairo') ?></p>
     <p><?php echo __('The unit is seconds. And it will take effect permanently when it was set to 0.','sakurairo') ?></p>
-    <p><a href="./admin.php?iro_act=bangumi" target="_blank">Bangumi</a> | <a href="./admin.php?iro_act=mal" target="_blank">MAL</a> | <a href="./admin.php?iro_act=steam_library" target="_blank">SteamLibrary</a> </p>
+    <?php
+    $operator_url = admin_url('admin.php');
+    $operator_link = static function ($action) use ($operator_url) {
+        return esc_url(wp_nonce_url(add_query_arg('iro_act', $action, $operator_url), 'iro_action_operator'));
+    };
+    ?>
+    <p><a href="<?php echo $operator_link('bangumi'); ?>" target="_blank" rel="noopener">Bangumi</a> | <a href="<?php echo $operator_link('mal'); ?>" target="_blank" rel="noopener">MAL</a> | <a href="<?php echo $operator_link('steam_library'); ?>" target="_blank" rel="noopener">SteamLibrary</a> </p>
     <div class="wrap">
         <form method="post" action="<?php echo admin_url('admin-post.php'); ?>">
             <?php wp_nonce_field('sakurairo_cache_update', 'sakurairo_cache_update'); ?>

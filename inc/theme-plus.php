@@ -4,9 +4,6 @@
  * @Siren
 */
 
-// 允许分类、标签描述添加html代码
-remove_filter('pre_term_description', 'wp_filter_kses');
-remove_filter('term_description', 'wp_kses_data');
 // 去除顶部工具栏
 show_admin_bar(false);
 
@@ -184,11 +181,7 @@ function comment_captcha(){
       $turnstile = new Sakura\API\Turnstile;
       $response = $turnstile->verify($token, $ip);
 
-      if ($response['success'] === false) {
-          return siren_ajax_comment_err(__('Captcha verification failed', 'sakurairo'));
-      }
-
-      if (!$response['success']) {
+      if (!is_array($response) || empty($response['success'])) {
           return siren_ajax_comment_err(__('Captcha verification failed', 'sakurairo'));
       }
 
@@ -248,7 +241,7 @@ add_action('wp_ajax_ajax_comment', 'siren_ajax_comment_callback');
 function the_headPattern(){
   $t = ''; // 标题
   $full_image_url = wp_get_attachment_image_src(get_post_thumbnail_id(get_the_ID()), 'full');
-  $title_style = get_post_meta(get_the_ID(), 'title_style', true); // 获取自定义字段的值
+  $title_style = safecss_filter_attr((string) get_post_meta(get_the_ID(), 'title_style', true)); // 获取自定义字段的值
   if(is_single()){
     require_once get_template_directory() . '/tpl/entry-census.php';
     $full_image_url = !empty($full_image_url) ? $full_image_url[0] : null;
@@ -266,11 +259,11 @@ function the_headPattern(){
   }elseif(is_archive()){
     $full_image_url = z_taxonomy_image_url();
     $des = category_description() ? category_description() : ''; // 描述
-    $t .= '<h1 class="cat-title">'.single_cat_title('', false).'</h1>';
-    $t .= ' <span class="cat-des">'.$des.'</span>';
+    $t .= '<h1 class="cat-title">'.esc_html(single_cat_title('', false)).'</h1>';
+    $t .= ' <span class="cat-des">'.wp_kses_post($des).'</span>';
   }elseif(is_search()){
     $full_image_url = get_random_bg_url();
-    $t .= '<h1 class="entry-title search-title"> '.sprintf( __( "Search results for \" %s \"","sakurairo" ), get_search_query()) ./*关于“ '.get_search_query().' ”的搜索结果*/'</h1>';
+    $t .= '<h1 class="entry-title search-title"> '.sprintf( esc_html__( "Search results for \" %s \"","sakurairo" ), esc_html(get_search_query())) ./*关于“ '.get_search_query().' ”的搜索结果*/'</h1>';
   }
   if(!iro_opt('patternimg')) $full_image_url = false;
   if(!is_home() && $full_image_url) : ?>
@@ -299,7 +292,7 @@ function the_video_headPattern(bool $isHls = false)
     if (empty($video_cover_thumb)) { //如果值为空，输出默认值
         $video_poster_attr = "";
     } else {
-        $video_poster_attr = ' poster="' . $video_cover_thumb . '" ';
+        $video_poster_attr = ' poster="' . esc_url($video_cover_thumb) . '" ';
     }
     $thubm_image_url = !empty($thubm_image_urls) ? $thubm_image_urls[0] : null;
     if (is_single()) {
@@ -319,11 +312,11 @@ function the_video_headPattern(bool $isHls = false)
     } elseif (is_archive()) {
         $thubm_image_url = iro_opt('load_out_svg');
         $des = category_description() ? category_description() : ''; // 描述
-        $t .= '<h1 class="cat-title">' . single_cat_title('', false) . '</h1>';
-        $t .= ' <span class="cat-des">' . $des . '</span>';
+        $t .= '<h1 class="cat-title">' . esc_html(single_cat_title('', false)) . '</h1>';
+        $t .= ' <span class="cat-des">' . wp_kses_post($des) . '</span>';
     } elseif (is_search()) {
         $thubm_image_url = iro_opt('load_out_svg');
-        $t .= '<h1 class="entry-title search-title"> ' . sprintf(__("Search results for \" %s \"", "sakurairo"), get_search_query()) ./*关于“ '.get_search_query().' ”的搜索结果*/ '</h1>';
+        $t .= '<h1 class="entry-title search-title"> ' . sprintf(esc_html__("Search results for \" %s \"", "sakurairo"), esc_html(get_search_query())) ./*关于“ '.get_search_query().' ”的搜索结果*/ '</h1>';
     }
     $thubm_image_url = $thubm_image_url . "#lazyload-blur";
     $thubm_image_url = str_replace(iro_opt('image_cdn'), 'https://cdn.2heng.xin/', $thubm_image_url);
@@ -334,12 +327,12 @@ function the_video_headPattern(bool $isHls = false)
                 <?php
                 if ($isHls) {
                 ?>
-                    <video loop playsinline muted id="coverVideo" class="hls" <?php echo $video_poster_attr; ?> data-src="<?php echo $video_cover; ?>"></video>
+                    <video loop playsinline muted id="coverVideo" class="hls" <?php echo $video_poster_attr; ?> data-src="<?php echo esc_url($video_cover); ?>"></video>
                 <?php
                 } else {
                 ?>
                     <video autoplay loop playsinline muted id="coverVideo" class="normal-cover-video" <?php echo $video_poster_attr; ?>>
-                        <source src="<?php echo $video_cover; ?>" type="video/mp4">
+                        <source src="<?php echo esc_url($video_cover); ?>" type="video/mp4">
                         <?php _e('Your browser does not support HTML5 video.','sakurairo')?>
                     </video>
                 <?php
@@ -368,11 +361,11 @@ function header_user_menu()
     $ava = iro_opt('personal_avatar') ? iro_opt('personal_avatar') : get_avatar_url($current_user->user_email);
   ?>
     <div class="header-user-avatar">
-      <img alt="header_user_avatar" src="<?php echo get_avatar_url($current_user->ID,  [64]);/*$ava;*/ ?>" width="35" height="35">
+      <img alt="header_user_avatar" src="<?php echo esc_url(get_avatar_url($current_user->ID,  [64]));/*$ava;*/ ?>" width="35" height="35">
       <div class="header-user-menu">
         <div class="header-user-name">
           <?php _e("Signed in as", "sakurairo") ?>
-          <div class="header-user-name-u"><?php echo $current_user->display_name; ?></div>
+          <div class="header-user-name-u"><?php echo esc_html($current_user->display_name); ?></div>
         </div>
         <div class="user-menu-option">
           <?php if (current_user_can('manage_options')) { ?>
@@ -474,7 +467,7 @@ function get_next_thumbnail_url() {
     $classify_display_id = null;
   }
   $next_post = get_next_post($in_same_term = false, $excluded_terms = $classify_display_id, $taxonomy = 'category'); 
-  if ($next_post instanceof WP_Post && empty($prev_post->post_password)){
+  if ($next_post instanceof WP_Post && empty($next_post->post_password)){
      if ( has_post_thumbnail($next_post->ID) ) { 
     $img_src = wp_get_attachment_image_src( get_post_thumbnail_id( $next_post->ID ), 'large'); 
     return $img_src[0] ?? null; 

@@ -59,6 +59,9 @@ EOS;
             'posts_per_page' => -1,
             'post_status' => 'publish',
             'post_type' => $publish,
+            // Password-protected posts must never enter the public live-search
+            // cache. Their titles and permalinks are sensitive metadata too.
+            'has_password' => false,
         ]);
         
         foreach ($posts as $post) {

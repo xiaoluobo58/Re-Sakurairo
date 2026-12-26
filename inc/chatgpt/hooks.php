@@ -150,7 +150,7 @@ namespace IROChatGPT {
     function generate_post_annotations($post)
     {
         // 获取API密钥
-        $api_key = get_option('iro_chatgpt_api_key', '');
+        $api_key = iro_opt('chatgpt_access_token', '');
         if (empty($api_key)) {
             error_log('IRO ChatGPT: API密钥未设置');
             return false;
@@ -276,12 +276,15 @@ namespace IROChatGPT {
         // 整合所有响应
         $annotations = [];
         foreach ($curl_handles as $ch) {
+            // Do not carry a previous segment's parsed annotations into this
+            // response when the current response has no JSON object.
+            $segment_annotations = null;
             $response = curl_multi_getcontent($ch);
             // 记录部分日志
             error_log('IROChatGPT: API返回响应: ' . substr($response, 0, 200) . '...');
 
             $result = json_decode($response, true);
-            if (isset($result['choices'][0]['message']['content'])) {
+            if (is_array($result) && isset($result['choices'][0]['message']['content'])) {
                 $json_str = $result['choices'][0]['message']['content'];
                 error_log('IROChatGPT: 提取的JSON: ' . $json_str);
                 if (preg_match('/\{.*\}/s', $json_str, $matches)) {

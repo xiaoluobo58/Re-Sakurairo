@@ -41,7 +41,7 @@ if (iro_opt("article_function")) {
                     break;
             }
         ?>
-            <a class="post-license" href="<?= $license_link . "deed." . $locale ?>" target="_blank" rel="nofollow" title="<?= $license_desc ?>">
+            <a class="post-license" href="<?= esc_url($license_link . "deed." . $locale) ?>" target="_blank" rel="nofollow" title="<?= esc_attr($license_desc) ?>">
                 <i class="fa-brands fa-creative-commons"></i>
                 <?php
                 foreach ($license_icon as $icon_class) {
@@ -59,14 +59,15 @@ if (iro_opt("article_function")) {
         $author_id = get_the_author_meta('ID');
         $author_url = esc_url(get_author_posts_url($author_id));
         $author_name = get_the_author();
+        $author_avatar = get_avatar_profile_url();
         ?>
         <div class="info" itemprop="author" itemscope="" itemtype="http://schema.org/Person">
             <a href="<?= $author_url; ?>" class="profile gravatar">
-                <img class="fa-spin" style="--fa-animation-duration: 15s;" src="<?php echo get_avatar_profile_url(); ?>" itemprop="image" alt="<?= $author_name; ?>" height="30" width="30">
+                <img class="fa-spin" style="--fa-animation-duration: 15s;" src="<?php echo esc_url($author_avatar); ?>" itemprop="image" alt="<?= esc_attr($author_name); ?>" height="30" width="30">
             </a>
         </div>
         <div class="meta">
-            <a href="<?= $author_url; ?>" itemprop="url" rel="author"><?= $author_name; ?></a>
+            <a href="<?= esc_url($author_url); ?>" itemprop="url" rel="author"><?= esc_html($author_name); ?></a>
         </div>
         <?php
         if (iro_opt('author_profile_quote') == '1') {
@@ -76,7 +77,7 @@ if (iro_opt("article_function")) {
             }
         ?>
             <div class="desc">
-                <i class="fa-solid fa-feather" aria-hidden="true"></i><?= $author_description; ?>
+                <i class="fa-solid fa-feather" aria-hidden="true"></i><?= esc_html($author_description); ?>
             </div>
         <?php } ?>
         

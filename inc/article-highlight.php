@@ -193,9 +193,9 @@ class ColorAnalyzer {
         // 转换回 RGB
         list($final_r, $final_g, $final_b) = self::hslToRgb($h, $s, $l);
 
-        // 计算平均 alpha，并转换为 0~255 范围（GD 中 alpha 范围 0 不透明～127 全透明）
+        // CSS rgba() expects alpha in the 0..1 range. GD uses 0..127.
         $avg_alpha = round($total_alpha / $pixel_count);
-        $alpha_converted = round((127 - $avg_alpha) * 255 / 127);
+        $alpha_converted = self::clamp(round((127 - $avg_alpha) / 127, 3), 0, 1);
 
         return "rgba($final_r, $final_g, $final_b, $alpha_converted)";
     }
@@ -231,7 +231,10 @@ function get_image_theme_color($input) {
                  . (isset($parsed_url['fragment']) ? '#' . $parsed_url['fragment'] : '');
 
         error_log('编码结果为' . $input);
-        $remote_response = wp_safe_remote_get(esc_url_raw($input), array('timeout' => 10));
+        $remote_response = wp_safe_remote_get(esc_url_raw($input), array(
+            'timeout' => 10,
+            'limit_response_size' => 5 * MB_IN_BYTES,
+        ));
         if (is_wp_error($remote_response) || wp_remote_retrieve_response_code($remote_response) !== 200) {
             error_log('远程获取图片失败');
             return false;

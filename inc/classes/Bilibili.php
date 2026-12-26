@@ -23,7 +23,13 @@ class Bilibili
     {
         $uid = $this->uid;
         $cookies = $this->cookies;
-        $url = "https://api.bilibili.com/x/space/bangumi/follow/list?type=$type&pn=$page&ps=15&follow_status=0&vmid=$uid";
+        $url = add_query_arg(array(
+            'type' => $type,
+            'pn' => $page,
+            'ps' => 15,
+            'follow_status' => 0,
+            'vmid' => $uid,
+        ), 'https://api.bilibili.com/x/space/bangumi/follow/list');
         $args = array(
             'headers' => array(
                 'Cookie' => $cookies,
@@ -31,10 +37,10 @@ class Bilibili
                 'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/78.0.3904.97'
             )
         );
-        $response = wp_remote_get($url, $args);
-        if(is_array($response)){
-            $response_body = json_decode($response["body"], true);
-            return $response_body;
+        $response = wp_safe_remote_get($url, $args + array('timeout' => 10, 'limit_response_size' => 1024 * 1024));
+        if (!is_wp_error($response)) {
+            $response_body = json_decode(wp_remote_retrieve_body($response), true);
+            return is_array($response_body) ? $response_body : array('code' => -1);
         }else{
             return array('code'=>-1);
         }
@@ -43,19 +49,22 @@ class Bilibili
     public function get_bgm_items($page = 1)
     {
         $resp = $this->fetch_api(1, $page);
-        $code = $resp["code"];
+        $code = $resp['code'] ?? -1;
         switch ($code) {
             case -1://指示在网络请求阶段发生了错误
                 return "<div>" . __('Backend error', 'sakurairo') . "</div>";
             case 0: {
-                    $bgm = $resp['data'];
-                    $totalpage = $bgm["total"] / 15;
+                    $bgm = is_array($resp['data'] ?? null) ? $resp['data'] : array();
+                    $totalpage = ((int) ($bgm['total'] ?? 0)) / 15;
                     if ($totalpage - $page < 0) {
                         $next = "<span>"  . __('Following ', 'sakurairo') . $bgm["total"] . __(' anime.', 'sakurairo') . "</span>";
                     } else {
-                        $next = Bilibili::anchor_pagination_next(rest_url('sakura/v1/bangumi/bilibili') . '?page=' . ++$page);
+                        $next = Bilibili::anchor_pagination_next(add_query_arg(array(
+                            'page' => ++$page,
+                            '_wpnonce' => wp_create_nonce('wp_rest'),
+                        ), rest_url('sakura/v1/bangumi/bilibili')));
                     }
-                    $lists = $bgm["list"];
+                    $lists = is_array($bgm['list'] ?? null) ? $bgm['list'] : array();
                     $html = "";
                     foreach ((array)$lists as $item) {
                         $percent = Bilibili::get_percent($item);
@@ -73,17 +82,20 @@ class Bilibili
     public function get_bfv_items($page = 1)
     {
         $resp = $this->fetch_api(2, $page);
-        $code = $resp["code"];
+        $code = $resp['code'] ?? -1;
         switch ($code) {
             case 0: {
-                    $bgm = $resp['data'];
-                    $totalpage = $bgm["total"] / 15;
+                    $bgm = is_array($resp['data'] ?? null) ? $resp['data'] : array();
+                    $totalpage = ((int) ($bgm['total'] ?? 0)) / 15;
                     if ($totalpage - $page < 0) {
                         $next = '<span>共追剧' . $bgm["total"] . '部，继续加油吧！٩(ˊᗜˋ*)و</span>';
                     } else {
-                        $next = Bilibili::anchor_pagination_next(rest_url('sakura/v1/movies/bilibili') . '?page=' . ++$page);
+                        $next = Bilibili::anchor_pagination_next(add_query_arg(array(
+                            'page' => ++$page,
+                            '_wpnonce' => wp_create_nonce('wp_rest'),
+                        ), rest_url('sakura/v1/movies/bilibili')));
                     }
-                    $lists = $bgm["list"];
+                    $lists = is_array($bgm['list'] ?? null) ? $bgm['list'] : array();
                     $html = "";
                     foreach ((array)$lists as $item) {
                         $percent = Bilibili::get_percent($item);

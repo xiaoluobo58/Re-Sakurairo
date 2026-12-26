@@ -22,11 +22,14 @@ class MyAnimeList
 	function get_data()
 	{
 		$bangumi_cache = iro_opt('bangumi_cache', true);
-		$cache_key = 'bangumi_cache';
+		// Keep the MAL response separate from the Bangumi cache. The old shared key
+		// could make one provider consume the other provider's payload.
+		$cache_key = 'sakura_mal_cache_' . md5((string) $this->username . '|' . (string) $this->sort);
 
 		if ($bangumi_cache) {
-			$cached_content = json_decode(get_transient($cache_key),true);
-			if ($cached_content && isset($cached_content[0]['anime_url']) && !empty($cached_content[0]['anime_url'])) {
+			$cached_body = get_transient($cache_key);
+			$cached_content = is_string($cached_body) ? json_decode($cached_body, true) : false;
+			if (is_array($cached_content) && (empty($cached_content) || isset($cached_content[0]['anime_url']))) {
 				return $cached_content;
 			}
 		}
@@ -55,14 +58,15 @@ class MyAnimeList
 		
 		$response = wp_remote_get($url, $args);
 		
-		if (is_array($response) && isset($response["body"])) {
-			$body = $response["body"];
+		if (!is_wp_error($response) && is_array($response) && isset($response['body'])) {
+			$body = (string) $response['body'];
+			$decoded = json_decode($body, true);
 
-			if ($bangumi_cache && !empty($body)) {
-				auto_update_cache($cache_key, json_encode($response['body'],true));
+			if ($bangumi_cache && !empty($body) && is_array($decoded)) {
+				auto_update_cache($cache_key, $body);
 			}
 
-			return json_decode($body, true);
+			return is_array($decoded) ? $decoded : false;
 		} else {
 			return false;
 		}
